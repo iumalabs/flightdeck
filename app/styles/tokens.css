@@ -6,17 +6,24 @@
  */
 
 :root {
+  color-scheme: dark;
   --bg: #0b0b0c;
   --panel: #101012;
   --panel2: #16161a;
   --fg: #ececec;
-  --fg2: #9a9a92;
-  --fg3: #6e6e66;
-  --fg4: #55554e;
+  --fg2: #b4b4ac;
+  --fg3: #94948b;
+  --fg4: #85857c;
   --line: rgba(255, 255, 255, 0.08);
   --line2: rgba(255, 255, 255, 0.05);
   --accent: #b8f135;
   --accent-fg: #0b0b0c;
+  /* --accent is a fill. Accent-colored TEXT uses --accent-text, which light surfaces darken. */
+  --accent-text: #b8f135;
+  --accent-soft: rgba(184, 241, 53, 0.12);
+  --danger-fg: #1a0000;
+  --chart: #7ea22c;
+  --shadow: 0 16px 38px rgba(0, 0, 0, 0.42);
   --chip: #2a2a30;
   --code-bg: #0c0c0e;
 
@@ -29,6 +36,35 @@
   --font-display: "Space Grotesk", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+/*
+ * Light theme for the app shell (use-theme.ts sets data-theme). The marketing site never sets it
+ * and stays dark.
+ */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f6f3;
+  --panel: #ffffff;
+  --panel2: #f0f0ec;
+  --fg: #1a1a18;
+  --fg2: #474742;
+  --fg3: #5f5f58;
+  --fg4: #66665f;
+  --line: rgba(0, 0, 0, 0.14);
+  --line2: rgba(0, 0, 0, 0.08);
+  --accent-text: #426000;
+  --accent-soft: rgba(118, 170, 0, 0.16);
+  --danger-fg: #ffffff;
+  --chart: #5c8500;
+  --shadow: 0 12px 30px rgba(0, 0, 0, 0.16);
+  --chip: #e7e7e1;
+  --code-bg: #fafaf8;
+  --teal: #0b6b63;
+  --red: #c02626;
+  --orange: #a83c0c;
+  --amber: #7d5200;
+  --blue: #0b6390;
 }
 
 * {

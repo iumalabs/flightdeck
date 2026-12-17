@@ -102,7 +102,9 @@ test("navigating from the issues list into an issue's detail and back", async ({
   await issueRow.click();
 
   await expect(page.getByRole("heading", { name: new RegExp(`^${uniqueTitle}:`) })).toBeVisible();
-  await expect(page.getByText(/submitOrder — checkout\.js/)).toBeVisible();
+  await expect(page.locator(".fd-frame").filter({ hasText: "submitOrder" })).toContainText(
+    "checkout.js",
+  );
 
   await page.getByText("← Back to Issues").click();
   await expect(page.getByRole("heading", { name: "Issues", exact: true })).toBeVisible();
@@ -110,7 +112,7 @@ test("navigating from the issues list into an issue's detail and back", async ({
 
   // issue #120 — the same row/back-link must also be reachable and operable from the keyboard
   // alone (no click): focus each element directly and activate it with Enter.
-  const issueRowButton = page.locator('[role="button"]').filter({ hasText: uniqueTitle });
+  const issueRowButton = page.getByRole("link").filter({ hasText: uniqueTitle });
   await issueRowButton.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: new RegExp(`^${uniqueTitle}:`) })).toBeVisible();
@@ -172,7 +174,7 @@ test("an issue whose only event was pruned by retention shows a retention notice
 
   await expect(page.getByRole("heading", { name: new RegExp(`^${uniqueTitle}:`) })).toBeVisible();
   await expect(page.getByText("Detailed event data is no longer retained for this issue."))
-    .toHaveCount(2); // once under Stack trace, once under Breadcrumbs
+    .toHaveCount(1);
   await expect(page.getByText("No stack trace recorded for this event.")).toHaveCount(0);
   await expect(page.getByText("No breadcrumbs recorded.")).toHaveCount(0);
 
@@ -233,9 +235,9 @@ test("environment, user, and contexts surface on the issue list/detail, and a re
   await page.getByText("Issues", { exact: true }).click();
   const issueRow = page.getByText(new RegExp(`^${uniqueTitle}:`));
   await expect(issueRow).toBeVisible();
-  const issueRowContainer = page.locator('[role="button"]').filter({ hasText: uniqueTitle });
+  const issueRowContainer = page.getByRole("link").filter({ hasText: uniqueTitle });
   await expect(issueRowContainer.getByText("production", { exact: true })).toBeVisible();
-  await expect(page.getByText("All environments", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Environment")).toBeVisible();
 
   // Detail page: environment tag, User section, Contexts section.
   await issueRow.click();

@@ -85,7 +85,7 @@ export function ReleaseDetailScreen(
           }}
           role="button"
           tabIndex={0}
-          style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 13 }}
+          style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
         >
           ← Back to Releases
         </span>
@@ -106,28 +106,28 @@ export function ReleaseDetailScreen(
         }}
         role="button"
         tabIndex={0}
-        style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 13 }}
+        style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
       >
         ← Back to Releases
       </span>
       <h1
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: 22,
+          fontSize: 28,
           fontWeight: 600,
           margin: "12px 0 4px",
         }}
       >
         {release.version}
       </h1>
-      <div style={{ fontSize: 12.5, color: "var(--fg3)", marginBottom: 20 }}>
+      <div style={{ fontSize: 14, color: "var(--fg3)", marginBottom: 20 }}>
         {release.dateReleased ? `Released ${release.dateReleased}` : "Not finalized"}
       </div>
 
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Health by environment</div>
+      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>Health by environment</div>
       {release.environments.length === 0
         ? (
-          <p style={{ color: "var(--fg2)", fontSize: 13, marginBottom: 20 }}>
+          <p style={{ color: "var(--fg2)", fontSize: 15, marginBottom: 20 }}>
             No session data yet.
           </p>
         )
@@ -147,7 +147,7 @@ export function ReleaseDetailScreen(
                   gap: 16,
                   padding: "10px 16px",
                   borderBottom: "1px solid var(--line2)",
-                  fontSize: 12.5,
+                  fontSize: 14,
                 }}
               >
                 <span style={{ flex: 1, fontFamily: "var(--font-mono)" }}>{env.environment}</span>
@@ -161,7 +161,7 @@ export function ReleaseDetailScreen(
 
       {release.regressedIssues.length > 0 && (
         <div style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>
             Regressed in this release
           </div>
           <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
@@ -174,7 +174,7 @@ export function ReleaseDetailScreen(
                   borderBottom: "1px solid var(--line2)",
                   cursor: "pointer",
                   fontFamily: "var(--font-mono)",
-                  fontSize: 13,
+                  fontSize: 15,
                 }}
               >
                 {issue.title}
@@ -186,7 +186,7 @@ export function ReleaseDetailScreen(
 
       {release.commits.length > 0 && (
         <div style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Commits</div>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>Commits</div>
           <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
             {release.commits.map((commit) => (
               <div
@@ -194,7 +194,7 @@ export function ReleaseDetailScreen(
                 style={{
                   padding: "10px 16px",
                   borderBottom: "1px solid var(--line2)",
-                  fontSize: 12.5,
+                  fontSize: 14,
                 }}
               >
                 <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg3)" }}>
@@ -209,7 +209,7 @@ export function ReleaseDetailScreen(
 
       {release.deploys.length > 0 && (
         <div>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Deploys</div>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>Deploys</div>
           <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
             {release.deploys.map((deploy, i) => (
               <div
@@ -217,7 +217,7 @@ export function ReleaseDetailScreen(
                 style={{
                   padding: "10px 16px",
                   borderBottom: "1px solid var(--line2)",
-                  fontSize: 12.5,
+                  fontSize: 14,
                 }}
               >
                 {deploy.environment} — {deploy.deployedAt}

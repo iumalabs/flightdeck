@@ -75,7 +75,7 @@ function SourceMapUpload({ project }: { project: Project | null }) {
         padding: 18,
       }}
     >
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Upload source map</div>
+      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Upload source map</div>
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <input
           placeholder="Release (e.g. 1.4.2)"
@@ -96,7 +96,7 @@ function SourceMapUpload({ project }: { project: Project | null }) {
           accept=".map,application/json"
           onChange={(e) => setFile(e.target.files?.[0] ?? null)}
           required
-          style={{ fontSize: 12.5 }}
+          style={{ fontSize: 14 }}
         />
         <div style={{ display: "flex", gap: 8 }}>
           <button type="submit" disabled={!project} style={buttonStyle}>
@@ -112,13 +112,13 @@ function SourceMapUpload({ project }: { project: Project | null }) {
           </button>
         </div>
         {status.kind === "success" && (
-          <span style={{ color: "var(--accent)", fontSize: 12.5 }}>Uploaded.</span>
+          <span style={{ color: "var(--accent-text)", fontSize: 14 }}>Uploaded.</span>
         )}
         {status.kind === "deleted" && (
-          <span style={{ color: "var(--fg2)", fontSize: 12.5 }}>Source map deleted.</span>
+          <span style={{ color: "var(--fg2)", fontSize: 14 }}>Source map deleted.</span>
         )}
         {status.kind === "error" && (
-          <span style={{ color: "#FF4D4D", fontSize: 12.5 }}>{status.message}</span>
+          <span style={{ color: "var(--red)", fontSize: 14 }}>{status.message}</span>
         )}
       </form>
     </div>
@@ -173,7 +173,7 @@ function CreateProjectForm({ onCreated }: { onCreated: (project: Project) => voi
         marginBottom: 24,
       }}
     >
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Create a project</div>
+      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Create a project</div>
       <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <input
           placeholder="Project name"
@@ -193,7 +193,7 @@ function CreateProjectForm({ onCreated }: { onCreated: (project: Project) => voi
           <div
             style={{
               fontFamily: "var(--font-mono)",
-              fontSize: 11.5,
+              fontSize: 13,
               color: "var(--fg2)",
               wordBreak: "break-all",
             }}
@@ -202,7 +202,7 @@ function CreateProjectForm({ onCreated }: { onCreated: (project: Project) => voi
           </div>
         )}
         {status.kind === "error" && (
-          <span style={{ color: "#FF4D4D", fontSize: 12.5 }}>{status.message}</span>
+          <span style={{ color: "var(--red)", fontSize: 14 }}>{status.message}</span>
         )}
       </form>
     </div>
@@ -265,7 +265,7 @@ function GitHubConnect({ project }: { project: Project | null }) {
         marginTop: 20,
       }}
     >
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>Connect GitHub</div>
+      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Connect GitHub</div>
       <form onSubmit={connect} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         <input
           placeholder="Installation ID"
@@ -302,13 +302,13 @@ function GitHubConnect({ project }: { project: Project | null }) {
           </button>
         </div>
         {status.kind === "connected" && (
-          <span style={{ color: "var(--accent)", fontSize: 12.5 }}>Repository connected.</span>
+          <span style={{ color: "var(--accent-text)", fontSize: 14 }}>Repository connected.</span>
         )}
         {status.kind === "disconnected" && (
-          <span style={{ color: "var(--fg2)", fontSize: 12.5 }}>Repository disconnected.</span>
+          <span style={{ color: "var(--fg2)", fontSize: 14 }}>Repository disconnected.</span>
         )}
         {status.kind === "error" && (
-          <span style={{ color: "#FF4D4D", fontSize: 12.5 }}>{status.message}</span>
+          <span style={{ color: "var(--red)", fontSize: 14 }}>{status.message}</span>
         )}
       </form>
     </div>
@@ -363,10 +363,10 @@ function LogExport({ project }: { project: Project | null }) {
         marginTop: 20,
       }}
     >
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>
+      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>
         S3-compatible log export
       </div>
-      <p style={{ fontSize: 12.5, color: "var(--fg3)", marginBottom: 12 }}>
+      <p style={{ fontSize: 14, color: "var(--fg3)", marginBottom: 12 }}>
         Provision revocable, project-scoped credentials for a standard S3-compatible client — the
         secret is shown once, here, and never retrievable again.
       </p>
@@ -383,7 +383,7 @@ function LogExport({ project }: { project: Project | null }) {
           style={{
             marginTop: 12,
             fontFamily: "var(--font-mono)",
-            fontSize: 11.5,
+            fontSize: 13,
             color: "var(--fg2)",
             wordBreak: "break-all",
           }}
@@ -395,10 +395,10 @@ function LogExport({ project }: { project: Project | null }) {
         </div>
       )}
       {status.kind === "revoked" && (
-        <span style={{ color: "var(--fg2)", fontSize: 12.5 }}>Export access revoked.</span>
+        <span style={{ color: "var(--fg2)", fontSize: 14 }}>Export access revoked.</span>
       )}
       {status.kind === "error" && (
-        <span style={{ color: "#FF4D4D", fontSize: 12.5 }}>Request failed.</span>
+        <span style={{ color: "var(--red)", fontSize: 14 }}>Request failed.</span>
       )}
     </div>
   );
@@ -449,10 +449,10 @@ function ApiTokenSection({ project }: { project: Project | null }) {
         marginTop: 20,
       }}
     >
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>
+      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>
         sentry-cli API token
       </div>
-      <p style={{ fontSize: 12.5, color: "var(--fg3)", marginBottom: 12 }}>
+      <p style={{ fontSize: 14, color: "var(--fg3)", marginBottom: 12 }}>
         Point a real, unmodified <code>sentry-cli</code> at this project via{" "}
         <code>SENTRY_URL</code>/<code>SENTRY_AUTH_TOKEN</code>{" "}
         — the secret is shown once, here, and never retrievable again.
@@ -475,7 +475,7 @@ function ApiTokenSection({ project }: { project: Project | null }) {
           style={{
             marginTop: 12,
             fontFamily: "var(--font-mono)",
-            fontSize: 11.5,
+            fontSize: 13,
             color: "var(--fg2)",
             wordBreak: "break-all",
           }}
@@ -484,17 +484,17 @@ function ApiTokenSection({ project }: { project: Project | null }) {
         </div>
       )}
       {status.kind === "revoked" && (
-        <span style={{ color: "var(--fg2)", fontSize: 12.5 }}>Token revoked.</span>
+        <span style={{ color: "var(--fg2)", fontSize: 14 }}>Token revoked.</span>
       )}
       {status.kind === "error" && (
-        <span style={{ color: "#FF4D4D", fontSize: 12.5 }}>Request failed.</span>
+        <span style={{ color: "var(--red)", fontSize: 14 }}>Request failed.</span>
       )}
     </div>
   );
 }
 
 const inputStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: 15,
   padding: "6px 10px",
   background: "var(--code-bg)",
   border: "1px solid var(--line2)",
@@ -503,10 +503,10 @@ const inputStyle: React.CSSProperties = {
 };
 
 const buttonStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: 15,
   padding: "6px 10px",
   background: "var(--accent)",
-  color: "#0A0F0A",
+  color: "var(--accent-fg)",
   border: "none",
   borderRadius: 4,
   cursor: "pointer",
@@ -514,7 +514,7 @@ const buttonStyle: React.CSSProperties = {
 };
 
 const secondaryButtonStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: 15,
   padding: "6px 10px",
   background: "transparent",
   color: "var(--fg2)",
@@ -535,7 +535,7 @@ export function SettingsScreen({ session, project, onProjectCreated }: SettingsS
       <h1
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: 24,
+          fontSize: 28,
           fontWeight: 600,
           margin: "0 0 20px",
         }}
@@ -564,10 +564,10 @@ export function SettingsScreen({ session, project, onProjectCreated }: SettingsS
               borderBottom: "1px solid var(--line2)",
             }}
           >
-            <span style={{ width: 110, flex: "none", fontSize: 13, color: "var(--fg3)" }}>
+            <span style={{ width: 110, flex: "none", fontSize: 15, color: "var(--fg3)" }}>
               {label}
             </span>
-            <span style={{ fontSize: 13.5, fontFamily: "var(--font-mono)" }}>{value}</span>
+            <span style={{ fontSize: 15, fontFamily: "var(--font-mono)" }}>{value}</span>
           </div>
         ))}
       </div>
@@ -578,7 +578,7 @@ export function SettingsScreen({ session, project, onProjectCreated }: SettingsS
       <LogExport project={project} />
       <ApiTokenSection project={project} />
 
-      <p style={{ fontSize: 13, color: "var(--fg3)", marginTop: 16, maxWidth: 480 }}>
+      <p style={{ fontSize: 15, color: "var(--fg3)", marginTop: 16, maxWidth: 480 }}>
         Member management, project settings and billing are not part of this workspace yet.
       </p>
     </div>

@@ -73,7 +73,7 @@ function FeedbackDetailView(
           }}
           role="button"
           tabIndex={0}
-          style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 13 }}
+          style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
         >
           ← Back to Feedback
         </span>
@@ -96,7 +96,7 @@ function FeedbackDetailView(
         }}
         role="button"
         tabIndex={0}
-        style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 13 }}
+        style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
       >
         ← Back to Feedback
       </span>
@@ -109,17 +109,17 @@ function FeedbackDetailView(
           marginTop: 16,
         }}
       >
-        <p style={{ fontSize: 14, marginTop: 0, marginBottom: 14 }}>{feedback.message}</p>
-        <div style={{ fontSize: 12.5, color: "var(--fg2)", marginBottom: 4 }}>
+        <p style={{ fontSize: 15, marginTop: 0, marginBottom: 14 }}>{feedback.message}</p>
+        <div style={{ fontSize: 14, color: "var(--fg2)", marginBottom: 4 }}>
           {feedback.name ?? "Anonymous"}
           {feedback.contactEmail ? ` · ${feedback.contactEmail}` : ""}
         </div>
-        <div style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, color: "var(--fg3)" }}>
+        <div style={{ fontFamily: "var(--font-mono)", fontSize: 13, color: "var(--fg3)" }}>
           {SOURCE_LABEL[feedback.source] ?? feedback.source} · {feedback.receivedAt}
           {feedback.url ? ` · ${feedback.url}` : ""}
         </div>
         {linkedIssue && (
-          <div style={{ marginTop: 12, fontSize: 12.5 }}>
+          <div style={{ marginTop: 12, fontSize: 14 }}>
             Linked issue:{" "}
             <span
               onClick={() => onSelectIssue(linkedIssue.id)}
@@ -131,7 +131,7 @@ function FeedbackDetailView(
               }}
               role="button"
               tabIndex={0}
-              style={{ color: "var(--accent)", cursor: "pointer" }}
+              style={{ color: "var(--accent-text)", cursor: "pointer" }}
             >
               {linkedIssue.title}
             </span>
@@ -195,7 +195,7 @@ export function FeedbackScreen(
       <h1
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: 24,
+          fontSize: 28,
           fontWeight: 600,
           margin: "0 0 20px",
         }}
@@ -223,7 +223,8 @@ export function FeedbackScreen(
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  gap: 12,
+                  flexWrap: "wrap",
+                  gap: "4px 12px",
                   padding: "12px 16px",
                   borderBottom: "1px solid var(--line2)",
                   cursor: "pointer",
@@ -231,16 +232,11 @@ export function FeedbackScreen(
               >
                 <span
                   style={{
-                    flex: 1,
-                    // Floor the message column so it ellipsizes instead of collapsing to 0px
-                    // once the fixed-width columns to its right (plus the now flex:none
-                    // timestamp) consume the rest of a narrow row (#103). Kept modest (rather than
-                    // e.g. 120px) because at the issue's 616px repro width the source/status
-                    // columns are already squeezed to their own single-word floors — a larger
-                    // message floor would just push the row's total width past its container and
-                    // get silently clipped by the content pane's overflowX: hidden instead.
-                    minWidth: 100,
-                    fontSize: 13.5,
+                    // Long messages ellipsize instead of collapsing to nothing (#103); on a phone
+                    // the remaining columns wrap below.
+                    flex: "1 1 240px",
+                    minWidth: 0,
+                    fontSize: 15,
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
@@ -248,10 +244,10 @@ export function FeedbackScreen(
                 >
                   {item.message}
                 </span>
-                <span style={{ width: 110, fontSize: 12, color: "var(--fg3)" }}>
+                <span style={{ width: 110, fontSize: 14, color: "var(--fg3)" }}>
                   {SOURCE_LABEL[item.source] ?? item.source}
                 </span>
-                <span style={{ width: 90, fontSize: 12, color: "var(--fg3)" }}>
+                <span style={{ width: 90, fontSize: 14, color: "var(--fg3)" }}>
                   {item.issueId ? "linked" : "standalone"}
                 </span>
                 <span
@@ -264,7 +260,7 @@ export function FeedbackScreen(
                     width: 104,
                     whiteSpace: "nowrap",
                     color: "var(--fg3)",
-                    fontSize: 12,
+                    fontSize: 14,
                   }}
                 >
                   {item.receivedAt}

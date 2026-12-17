@@ -1,64 +1,158 @@
+import { useState } from "react";
+import { CopyBlock, Empty, PageHeader, Section, Segmented } from "../ui/ui.tsx";
+import { Link } from "../lib/navigation.tsx";
+import { pathFor } from "./paths.ts";
+
+type Platform = "browser" | "react" | "node" | "cloudflare" | "python";
+
+interface Guide {
+  label: string;
+  install: string;
+  setup: (dsn: string) => string;
+  test: string;
+}
+
+const GUIDES: Record<Platform, Guide> = {
+  browser: {
+    label: "Browser",
+    install: "npm install @sentry/browser",
+    setup: (dsn) =>
+      `import * as Sentry from "@sentry/browser";
+
+Sentry.init({
+  dsn: "${dsn}",
+  environment: "production",
+  tracesSampleRate: 0.2,
+});`,
+    test: `setTimeout(() => {
+  throw new Error("FlightDeck test error");
+});`,
+  },
+  react: {
+    label: "React",
+    install: "npm install @sentry/react",
+    setup: (dsn) =>
+      `import * as Sentry from "@sentry/react";
+
+Sentry.init({
+  dsn: "${dsn}",
+  environment: "production",
+  tracesSampleRate: 0.2,
+});`,
+    test: `setTimeout(() => {
+  throw new Error("FlightDeck test error");
+});`,
+  },
+  node: {
+    label: "Node.js",
+    install: "npm install @sentry/node",
+    setup: (dsn) =>
+      `// Import this file before anything else in your app.
+import * as Sentry from "@sentry/node";
+
+Sentry.init({
+  dsn: "${dsn}",
+  environment: "production",
+  tracesSampleRate: 0.2,
+});`,
+    test: `Sentry.captureException(new Error("FlightDeck test error"));`,
+  },
+  cloudflare: {
+    label: "Cloudflare Workers",
+    install: "npm install @sentry/cloudflare",
+    setup: (dsn) =>
+      `// Needs "compatibility_flags": ["nodejs_compat"] in wrangler.jsonc.
+import * as Sentry from "@sentry/cloudflare";
+
+export default Sentry.withSentry(
+  () => ({
+    dsn: "${dsn}",
+    environment: "production",
+    tracesSampleRate: 0.2,
+  }),
+  {
+    fetch(request, env, ctx) {
+      return new Response("OK");
+    },
+  },
+);`,
+    test: `// Inside your fetch handler:
+throw new Error("FlightDeck test error");`,
+  },
+  python: {
+    label: "Python",
+    install: "pip install sentry-sdk",
+    setup: (dsn) =>
+      `import sentry_sdk
+
+sentry_sdk.init(
+    dsn="${dsn}",
+    environment="production",
+    traces_sample_rate=0.2,
+)`,
+    test: `sentry_sdk.capture_exception(Exception("FlightDeck test error"))`,
+  },
+};
+
+const PLATFORMS = (Object.keys(GUIDES) as Platform[])
+  .map((value) => ({ value, label: GUIDES[value].label }));
+
 export interface InstallSdkScreenProps {
   project: { name: string; dsn: string } | null;
 }
 
-// issues/24 — this used to hardcode an illustrative, non-functional DSN even though a real one
-// already existed for the demo project; the DSN's public key is meant to be embedded in
-// client-side SDK code, so there's no reason to hide it here the way a real secret (API token, S3
-// credential) would be.
 export function InstallSdkScreen({ project }: InstallSdkScreenProps) {
-  const snippet = `import * as Sentry from '@sentry/react';
-
-Sentry.init({
-  dsn: '${project ? project.dsn : "<create a project in Settings to get your DSN>"}',
-  environment: 'production',
-  release: process.env.GIT_SHA,
-  tracesSampleRate: 0.2,
-});`;
-
-  return (
-    <div>
-      <h1
-        style={{
-          fontFamily: "var(--font-display)",
-          fontSize: 24,
-          fontWeight: 600,
-          margin: "0 0 8px",
-        }}
-      >
-        Install SDK
-      </h1>
-      <p style={{ fontSize: 14, color: "var(--fg2)", margin: "0 0 20px", maxWidth: 560 }}>
-        {project
-          ? (
-            <>
-              Point an existing Sentry SDK at your <strong>{project.name}</strong>{" "}
-              DSN — nothing else in your code changes.
-            </>
-          )
-          : "Create a project in Settings to get a real DSN."}
-      </p>
-      <div
-        style={{
-          border: "1px solid var(--line)",
-          background: "var(--code-bg)",
-          padding: 18,
-          maxWidth: 560,
-          overflowX: "auto",
-        }}
-      >
-        <pre
-          style={{
-            margin: 0,
-            fontFamily: "var(--font-mono)",
-            fontSize: 12.5,
-            lineHeight: 1.7,
-            color: "var(--fg2)",
-          }}
-        >
-          {snippet}
-        </pre>
+  const [platform, setPlatform] = useState<Platform>("browser");
+  if (!project) {
+    return (
+      <div>
+        <PageHeader title="Install SDK" />
+        <Empty
+          title="You need a project first"
+          body="A project gives you the DSN that the SDK sends data to."
+          action={<Link href={pathFor("settings")}>Create a project</Link>}
+        />
       </div>
+    );
+  }
+  const guide = GUIDES[platform];
+  return (
+    <div style={{ maxWidth: 820 }}>
+      <PageHeader
+        title="Install SDK"
+        subtitle={
+          <>
+            FlightDeck works with the standard Sentry SDKs. These steps send data to{" "}
+            <strong>{project.name}</strong>.
+          </>
+        }
+      />
+      <Section title="Your DSN">
+        <CopyBlock code={project.dsn} label="DSN" />
+        <p className="fd-muted">
+          Already using a Sentry SDK? Replace its DSN with this one and you are done.
+        </p>
+      </Section>
+      <div className="fd-section" style={{ overflowX: "auto" }}>
+        <Segmented
+          label="Platform"
+          options={PLATFORMS}
+          value={platform}
+          onChange={setPlatform}
+        />
+      </div>
+      <Section title="1. Install the package">
+        <CopyBlock key={`${platform}-install`} code={guide.install} label="Install command" />
+      </Section>
+      <Section title="2. Initialize it when your app starts">
+        <CopyBlock key={`${platform}-setup`} code={guide.setup(project.dsn)} label="Setup code" />
+      </Section>
+      <Section title="3. Send a test error">
+        <CopyBlock key={`${platform}-test`} code={guide.test} label="Test code" />
+        <p className="fd-muted">
+          It appears on the <Link href={pathFor("issues")}>issues page</Link> within seconds.
+        </p>
+      </Section>
     </div>
   );
 }

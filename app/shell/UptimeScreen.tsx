@@ -12,7 +12,7 @@ interface Check {
 
 const STATUS_COLOR: Record<string, string> = {
   up: "var(--accent)",
-  down: "#FF4D4D",
+  down: "var(--red)",
   unknown: "var(--fg3)",
 };
 
@@ -75,7 +75,7 @@ export function UptimeScreen({ projectId, onSelectCheck }: UptimeScreenProps) {
       <h1
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: 24,
+          fontSize: 28,
           fontWeight: 600,
           margin: "0 0 20px",
         }}
@@ -96,7 +96,7 @@ export function UptimeScreen({ projectId, onSelectCheck }: UptimeScreenProps) {
           gap: 10,
         }}
       >
-        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>Add a check</div>
+        <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 2 }}>Add a check</div>
         <input
           placeholder="Name"
           value={name}
@@ -124,87 +124,89 @@ export function UptimeScreen({ projectId, onSelectCheck }: UptimeScreenProps) {
           style={inputStyle}
         />
         <button type="submit" style={buttonStyle}>Add check</button>
-        {error && <span style={{ color: "#FF4D4D", fontSize: 12.5 }}>{error}</span>}
+        {error && <span style={{ color: "var(--red)", fontSize: 14 }}>{error}</span>}
       </form>
 
       {loading
         ? null
         : checks && checks.length > 0
         ? (
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: "8px 16px",
-                borderBottom: "1px solid var(--line2)",
-                fontSize: 11,
-                color: "var(--fg3)",
-                textTransform: "uppercase",
-                letterSpacing: ".08em",
-              }}
-            >
-              <span style={{ flex: 1 }}>Name</span>
-              <span style={{ width: 80 }}>Type</span>
-              <span style={{ width: 90 }}>Status</span>
-              <span style={{ width: 90, textAlign: "right" }}>Uptime</span>
-            </div>
-            {checks.map((check) => (
+          <div className="fd-card" style={{ overflowX: "auto" }}>
+            <div style={{ minWidth: 500 }}>
               <div
-                key={check.id}
-                onClick={() => onSelectCheck(check.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onSelectCheck(check.id);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
                 style={{
                   display: "flex",
-                  alignItems: "flex-start",
+                  alignItems: "center",
                   gap: 12,
-                  padding: "12px 16px",
+                  padding: "8px 16px",
                   borderBottom: "1px solid var(--line2)",
-                  cursor: "pointer",
+                  fontSize: 13,
+                  color: "var(--fg3)",
+                  textTransform: "uppercase",
+                  letterSpacing: ".08em",
                 }}
               >
-                <span style={{ flex: 1, minWidth: 0, fontSize: 13.5 }}>
-                  {check.name}
-                  <div
-                    style={{
-                      fontFamily: "var(--font-mono)",
-                      fontSize: 11.5,
-                      color: "var(--fg3)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {check.target}
-                  </div>
-                </span>
-                <span style={{ width: 80, fontSize: 12.5, textTransform: "uppercase" }}>
-                  {check.type}
-                </span>
-                <span style={{ width: 90, display: "flex", alignItems: "center", gap: 6 }}>
-                  <span
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: "50%",
-                      background: STATUS_COLOR[check.status] ?? "var(--fg3)",
-                    }}
-                  />
-                  <span style={{ fontSize: 12.5 }}>{check.status}</span>
-                </span>
-                <span style={{ width: 90, textAlign: "right", fontSize: 12.5 }}>
-                  {formatPercent(check.uptimePercent)}
-                </span>
+                <span style={{ flex: 1 }}>Name</span>
+                <span style={{ width: 80 }}>Type</span>
+                <span style={{ width: 90 }}>Status</span>
+                <span style={{ width: 90, textAlign: "right" }}>Uptime</span>
               </div>
-            ))}
+              {checks.map((check) => (
+                <div
+                  key={check.id}
+                  onClick={() => onSelectCheck(check.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelectCheck(check.id);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: 12,
+                    padding: "12px 16px",
+                    borderBottom: "1px solid var(--line2)",
+                    cursor: "pointer",
+                  }}
+                >
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 15 }}>
+                    {check.name}
+                    <div
+                      style={{
+                        fontFamily: "var(--font-mono)",
+                        fontSize: 13,
+                        color: "var(--fg3)",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        whiteSpace: "nowrap",
+                      }}
+                    >
+                      {check.target}
+                    </div>
+                  </span>
+                  <span style={{ width: 80, fontSize: 14, textTransform: "uppercase" }}>
+                    {check.type}
+                  </span>
+                  <span style={{ width: 90, display: "flex", alignItems: "center", gap: 6 }}>
+                    <span
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: "50%",
+                        background: STATUS_COLOR[check.status] ?? "var(--fg3)",
+                      }}
+                    />
+                    <span style={{ fontSize: 14 }}>{check.status}</span>
+                  </span>
+                  <span style={{ width: 90, textAlign: "right", fontSize: 14 }}>
+                    {formatPercent(check.uptimePercent)}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         )
         : (
@@ -218,7 +220,7 @@ export function UptimeScreen({ projectId, onSelectCheck }: UptimeScreenProps) {
 }
 
 const inputStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: 15,
   padding: "6px 10px",
   background: "var(--code-bg)",
   border: "1px solid var(--line2)",
@@ -229,10 +231,10 @@ const inputStyle: React.CSSProperties = {
 const optionStyle: React.CSSProperties = { background: "var(--code-bg)", color: "var(--fg)" };
 
 const buttonStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: 15,
   padding: "6px 10px",
   background: "var(--accent)",
-  color: "#0A0F0A",
+  color: "var(--accent-fg)",
   border: "none",
   borderRadius: 4,
   cursor: "pointer",

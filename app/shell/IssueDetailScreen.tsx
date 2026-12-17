@@ -1,43 +1,29 @@
-import { useEffect, useState } from "react";
-
-interface StackFrame {
-  filename?: string;
-  function?: string;
-  module?: string;
-  lineno?: number;
-  colno?: number;
-  in_app?: boolean;
-  resolved?: boolean;
-}
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { useApi, withProject } from "../lib/use-api.ts";
+import { Link } from "../lib/navigation.tsx";
+import { formatCount, formatTime } from "../lib/format.ts";
+import {
+  Badge,
+  Button,
+  Empty,
+  LevelBadge,
+  LoadError,
+  Loading,
+  Section,
+  TimeAgo,
+} from "../ui/ui.tsx";
+import { Trend } from "../ui/Trend.tsx";
+import type { TrendPoint } from "../ui/Trend.tsx";
+import { formatValue, StackTrace } from "./StackTrace.tsx";
+import type { StackFrame } from "./StackTrace.tsx";
+import { pathFor } from "./paths.ts";
 
 interface Breadcrumb {
   timestamp?: string | number;
   category?: string | null;
   message?: string | null;
-  level?: string;
-}
-
-interface SuspectCommit {
-  sha: string;
-  message: string;
-  author: string;
-  url: string;
-}
-
-interface LinkedFeedback {
-  id: string;
-  message: string;
-  name: string | null;
-  contactEmail: string | null;
-  receivedAt: string;
-}
-
-// issue #130 — Sentry's standard `Sentry.setUser({...})` shape.
-interface EventUser {
-  id?: string;
-  email?: string;
-  username?: string;
-  ip_address?: string;
+  data?: Record<string, unknown>;
 }
 
 interface IssueDetail {
@@ -53,434 +39,289 @@ interface IssueDetail {
     breadcrumbs: Breadcrumb[];
     tags: Record<string, string>;
     contexts: Record<string, unknown>;
-    user: EventUser | null;
+    user: { id?: string; email?: string; username?: string; ip_address?: string } | null;
   } | null;
-  // contracts/internal-api.md's addition (T050, specs/002-error-monitoring) — false only when
-  // `latestEvent` is null AND an event WAS ingested at some point (eventCount > 0), meaning
-  // retention pruned it, distinct from an event that simply never carried a stack trace/
-  // breadcrumbs.
+  /** False when retention has removed every stored event of this issue. */
   eventDataRetained: boolean;
-  suspectCommit: SuspectCommit | null;
-  // contracts/traces-internal-api.md's addition (specs/003-distributed-tracing) — the latest
-  // event's trace_id, null when it carried no active trace (spec FR-009, "absent, not an error
-  // state").
+  suspectCommit: { sha: string; message: string; author: string; url: string } | null;
   traceId: string | null;
-  // issue #129 — the latest event's environment, null when no event carried one (or none
-  // retained).
   environment: string | null;
-  // contracts/releases-internal-api.md's addition (specs/005-releases).
+  release: string | null;
+  trend: TrendPoint[];
   status: string;
   regressed: boolean;
-  // contracts/feedback-internal-api.md's addition (specs/007-user-feedback) — always an array,
-  // possibly empty; the frontend (not the API) decides not to render a section when it's empty.
-  feedback: LinkedFeedback[];
+  feedback: {
+    id: string;
+    message: string;
+    name: string | null;
+    contactEmail: string | null;
+    receivedAt: string;
+  }[];
 }
+
+type Fact = [label: string, value: ReactNode];
+
+function Facts({ facts }: { facts: Fact[] }) {
+  return (
+    <dl className="fd-facts">
+      {facts.filter(([, value]) => value !== null && value !== undefined && value !== "").map((
+        [label, value],
+      ) => (
+        <div key={label} style={{ display: "contents" }}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Breadcrumbs({ crumbs }: { crumbs: Breadcrumb[] }) {
+  return (
+    <div className="fd-card">
+      {crumbs.map((crumb, i) => (
+        <div key={i} className="fd-row fd-crumb">
+          <span className="fd-muted">
+            {crumb.timestamp === undefined ? "" : formatTime(crumb.timestamp)}
+          </span>
+          <span className="fd-muted fd-truncate">{crumb.category ?? "log"}</span>
+          <span>{crumb.message ?? (crumb.data ? formatValue(crumb.data) : "")}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type Action = "resolve" | "resolve-next" | "unresolve";
+
+const ACTION_REQUEST: Record<Action, { path: string; body?: unknown }> = {
+  resolve: { path: "resolve", body: { mode: "exact" } },
+  "resolve-next": { path: "resolve", body: { mode: "next-release" } },
+  unresolve: { path: "unresolve" },
+};
 
 export interface IssueDetailScreenProps {
   issueId: string;
   projectId: string | null;
-  onBack: () => void;
-  onViewTrace: (traceId: string) => void;
+  onViewTrace: (traceId: string) => Promise<boolean>;
 }
 
-type ResolveStatus = { kind: "idle" } | { kind: "resolving" } | { kind: "error" };
+export function IssueDetailScreen({ issueId, projectId, onViewTrace }: IssueDetailScreenProps) {
+  const request = useApi<IssueDetail>(
+    withProject(`/issues/${encodeURIComponent(issueId)}`, projectId),
+  );
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
 
-export function IssueDetailScreen(
-  { issueId, projectId, onBack, onViewTrace }: IssueDetailScreenProps,
-) {
-  const [loading, setLoading] = useState(true);
-  const [issue, setIssue] = useState<IssueDetail | null>(null);
-  const [resolveStatus, setResolveStatus] = useState<ResolveStatus>({ kind: "idle" });
-
-  const refetch = () => {
-    const params = projectId ? `?project=${projectId}` : "";
-    fetch(`/api/internal/v1/issues/${issueId}${params}`, { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() as Promise<IssueDetail> : null))
-      .then((data) => setIssue(data))
-      .catch(() => {});
-  };
-
-  const resolve = (mode: "exact" | "next-release") => {
-    setResolveStatus({ kind: "resolving" });
-    fetch(`/api/internal/v1/issues/${issueId}/resolve`, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ mode }),
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error("resolve failed");
-        setResolveStatus({ kind: "idle" });
-        refetch();
-      })
-      .catch(() => setResolveStatus({ kind: "error" }));
-  };
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const params = projectId ? `?project=${projectId}` : "";
-    fetch(`/api/internal/v1/issues/${issueId}${params}`, { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() as Promise<IssueDetail> : null))
-      .then((data) => {
-        if (!cancelled) setIssue(data);
-      })
-      .catch(() => {
-        if (!cancelled) setIssue(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+  const run = async (action: Action) => {
+    setBusy(true);
+    setMessage(null);
+    const { path, body } = ACTION_REQUEST[action];
+    try {
+      const res = await fetch(`/api/internal/v1/issues/${encodeURIComponent(issueId)}/${path}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body ?? {}),
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [issueId, projectId]);
+      if (!res.ok) throw new Error(String(res.status));
+      request.reload();
+    } catch {
+      setMessage("Couldn't update this issue. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  if (loading) return null;
+  const viewTrace = async (traceId: string) => {
+    setMessage(null);
+    if (!await onViewTrace(traceId)) setMessage("This trace isn't stored, so it can't be opened.");
+  };
+
+  const back = <Link href={pathFor("issues")} className="fd-back">← Back to Issues</Link>;
+  const issue = request.data;
 
   if (!issue) {
     return (
       <div>
-        <span
-          onClick={onBack}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onBack();
-            }
-          }}
-          role="button"
-          tabIndex={0}
-          style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 13 }}
-        >
-          ← Back to Issues
-        </span>
-        <p style={{ color: "var(--fg2)", marginTop: 16 }}>Issue not found.</p>
+        {back}
+        {request.loading ? <Loading /> : request.error?.status === 404
+          ? (
+            <Empty
+              title="Issue not found"
+              body="It may belong to another project. Switch projects in the menu and open it again."
+            />
+          )
+          : request.error && (
+            <LoadError what="this issue" error={request.error} onRetry={request.reload} />
+          )}
       </div>
     );
   }
 
-  const frames = issue.latestEvent?.stacktrace?.frames ?? [];
+  const event = issue.latestEvent;
+  const frames = event?.stacktrace?.frames ?? [];
+  const crumbs = event?.breadcrumbs ?? [];
+  const tags = Object.entries(event?.tags ?? {});
+  const contexts = Object.entries(event?.contexts ?? {});
+  const user = event?.user;
+  const userFacts: Fact[] = user
+    ? [["ID", user.id], ["Email", user.email], ["Username", user.username], [
+      "IP address",
+      user.ip_address,
+    ]]
+    : [];
 
   return (
     <div>
-      <span
-        onClick={onBack}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onBack();
-          }
-        }}
-        role="button"
-        tabIndex={0}
-        style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 13 }}
-      >
-        ← Back to Issues
-      </span>
-      <h1
-        style={{
-          fontFamily: "var(--font-display)",
-          fontSize: 22,
-          fontWeight: 600,
-          margin: "12px 0 4px",
-          overflowWrap: "anywhere",
-        }}
-      >
-        {issue.title}
-      </h1>
-      {issue.culprit && (
+      {back}
+      <header style={{ marginBottom: 28 }}>
+        <h1 className="fd-h1">{issue.title}</h1>
+        {issue.culprit && (
+          <p className="fd-sub fd-mono" style={{ overflowWrap: "anywhere" }}>{issue.culprit}</p>
+        )}
         <div
           style={{
-            fontFamily: "var(--font-mono)",
-            fontSize: 12.5,
-            color: "var(--fg3)",
-            marginBottom: 20,
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: 10,
+            marginTop: 16,
           }}
         >
-          {issue.culprit}
+          {issue.status === "resolved"
+            ? <Button disabled={busy} onClick={() => run("unresolve")}>Reopen</Button>
+            : (
+              <>
+                <Button variant="primary" disabled={busy} onClick={() => run("resolve")}>
+                  Resolve
+                </Button>
+                <Button disabled={busy} onClick={() => run("resolve-next")}>
+                  Resolve in next release
+                </Button>
+              </>
+            )}
+          {issue.traceId && <Button onClick={() => viewTrace(issue.traceId!)}>View trace →</Button>}
+          <LevelBadge level={issue.level} />
+          {issue.status === "resolved" && <Badge tone="success">Resolved</Badge>}
+          {issue.regressed && <Badge tone="danger">Regressed</Badge>}
         </div>
-      )}
-
-      <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
-        {issue.status === "resolved"
-          ? <span style={{ color: "var(--fg2)", fontSize: 12.5 }}>Resolved</span>
-          : (
-            <>
-              <span
-                onClick={() => resolveStatus.kind !== "resolving" && resolve("exact")}
-                style={{ cursor: "pointer", color: "var(--accent)", fontSize: 12.5 }}
-              >
-                Resolve
-              </span>
-              <span
-                onClick={() => resolveStatus.kind !== "resolving" && resolve("next-release")}
-                style={{ cursor: "pointer", color: "var(--accent)", fontSize: 12.5 }}
-              >
-                Resolve in next release
-              </span>
-            </>
-          )}
-        {issue.regressed && <span style={{ color: "#FF4D4D", fontSize: 12.5 }}>Regressed</span>}
-        {issue.environment && (
-          <span
-            style={{
-              fontFamily: "var(--font-mono)",
-              fontSize: 11.5,
-              padding: "3px 8px",
-              background: "var(--chip)",
-              color: "var(--fg2)",
-              borderRadius: 4,
-            }}
-          >
-            {issue.environment}
-          </span>
-        )}
-        {resolveStatus.kind === "error" && (
-          <span style={{ color: "#FF4D4D", fontSize: 12.5 }}>Resolve failed.</span>
-        )}
-      </div>
-
-      {issue.traceId && (
-        <div
-          onClick={() => onViewTrace(issue.traceId!)}
-          style={{
-            display: "inline-block",
-            cursor: "pointer",
-            color: "var(--accent)",
-            fontSize: 12.5,
-            marginBottom: 20,
-          }}
-        >
-          View trace →
+        <div role="status" className="fd-tone-danger">
+          {message && <p style={{ margin: "12px 0 0" }}>{message}</p>}
         </div>
-      )}
+      </header>
 
-      {issue.suspectCommit && (
-        <div
-          style={{
-            border: "1px solid var(--line)",
-            background: "var(--panel)",
-            padding: "10px 14px",
-            marginBottom: 20,
-            fontSize: 13,
-          }}
-        >
-          <div style={{ color: "var(--fg3)", fontSize: 11, marginBottom: 4 }}>Suspect commit</div>
-          <div style={{ color: "var(--fg2)" }}>{issue.suspectCommit.message}</div>
-          <div
-            style={{
-              fontFamily: "var(--font-mono)",
-              fontSize: 11.5,
-              color: "var(--fg3)",
-              marginTop: 4,
-            }}
-          >
-            {issue.suspectCommit.author} · {issue.suspectCommit.sha.slice(0, 7)}
-          </div>
-        </div>
-      )}
-
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Stack trace</div>
-      {frames.length === 0
-        ? (
-          <p style={{ color: "var(--fg2)", fontSize: 13 }}>
-            {issue.eventDataRetained
-              ? "No stack trace recorded for this event."
-              : "Detailed event data is no longer retained for this issue."}
-          </p>
-        )
-        : (
-          <div
-            style={{
-              border: "1px solid var(--line)",
-              background: "var(--code-bg)",
-              marginBottom: 24,
-            }}
-          >
-            {frames.map((frame, i) => (
-              <div
-                key={i}
-                style={{
-                  padding: "8px 14px",
-                  borderBottom: i < frames.length - 1 ? "1px solid var(--line2)" : "none",
-                  fontFamily: "var(--font-mono)",
-                  fontSize: 12.5,
-                  color: frame.in_app === false ? "var(--fg3)" : "var(--fg)",
-                }}
-              >
-                {frame.function ?? "?"} —{" "}
-                {frame.filename ?? frame.module ?? "?"}:{frame.lineno ?? "?"}
-                {frame.colno != null ? `:${frame.colno}` : ""}
-                {frame.resolved === false ? " (unresolved)" : ""}
-              </div>
-            ))}
-          </div>
-        )}
-
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Breadcrumbs</div>
-      {(issue.latestEvent?.breadcrumbs ?? []).length === 0
-        ? (
-          <p style={{ color: "var(--fg2)", fontSize: 13 }}>
-            {issue.eventDataRetained
-              ? "No breadcrumbs recorded."
-              : "Detailed event data is no longer retained for this issue."}
-          </p>
-        )
-        : (
-          <div
-            style={{
-              border: "1px solid var(--line)",
-              background: "var(--panel)",
-              marginBottom: 24,
-            }}
-          >
-            {issue.latestEvent!.breadcrumbs.map((crumb, i) => (
-              <div
-                key={i}
-                style={{
-                  padding: "8px 14px",
-                  borderBottom: "1px solid var(--line2)",
-                  fontSize: 12.5,
-                }}
-              >
-                <span
-                  style={{ color: "var(--fg3)", fontFamily: "var(--font-mono)", marginRight: 8 }}
-                >
-                  {crumb.category ?? "log"}
-                </span>
-                <span style={{ color: "var(--fg2)" }}>{crumb.message ?? ""}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
-      {issue.latestEvent && Object.keys(issue.latestEvent.tags).length > 0 && (
-        <>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Tags</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 24 }}>
-            {Object.entries(issue.latestEvent.tags).map(([key, value]) => (
-              <span
-                key={key}
-                style={{
-                  fontFamily: "var(--font-mono)",
-                  fontSize: 11.5,
-                  padding: "3px 8px",
-                  background: "var(--chip)",
-                  borderRadius: 4,
-                }}
-              >
-                {key}: {value}
-              </span>
-            ))}
-          </div>
-        </>
-      )}
-
-      {issue.latestEvent?.user && Object.values(issue.latestEvent.user).some(Boolean) && (
-        <>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>User</div>
-          <div
-            style={{
-              border: "1px solid var(--line)",
-              background: "var(--panel)",
-              padding: "10px 14px",
-              marginBottom: 24,
-              fontSize: 13,
-            }}
-          >
-            {(
-              [
-                ["ID", issue.latestEvent.user.id],
-                ["Email", issue.latestEvent.user.email],
-                ["Username", issue.latestEvent.user.username],
-                ["IP address", issue.latestEvent.user.ip_address],
-              ] as [string, string | undefined][]
+      <div className="fd-detail">
+        <div style={{ minWidth: 0 }}>
+          {!issue.eventDataRetained
+            ? (
+              <Section title="Event details">
+                <p className="fd-muted" style={{ margin: 0 }}>
+                  Detailed event data is no longer retained for this issue.
+                </p>
+              </Section>
             )
-              .filter(([, value]) => !!value)
-              .map(([label, value]) => (
-                <div key={label} style={{ marginBottom: 4 }}>
-                  <span style={{ color: "var(--fg3)", fontSize: 11 }}>{label}:</span>
-                  <span style={{ fontFamily: "var(--font-mono)", fontSize: 12.5 }}>{value}</span>
-                </div>
-              ))}
-          </div>
-        </>
-      )}
+            : (
+              <>
+                <Section title="Stack trace">
+                  {frames.length > 0
+                    ? <StackTrace frames={frames} />
+                    : <p className="fd-muted">No stack trace recorded for this event.</p>}
+                </Section>
+                <Section title="Breadcrumbs">
+                  {crumbs.length > 0
+                    ? <Breadcrumbs crumbs={crumbs} />
+                    : <p className="fd-muted">No breadcrumbs recorded.</p>}
+                </Section>
+              </>
+            )}
 
-      {issue.latestEvent && Object.keys(issue.latestEvent.contexts).length > 0 && (
-        <>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Contexts</div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, marginBottom: 24 }}>
-            {Object.entries(issue.latestEvent.contexts).map(([groupKey, groupValue]) => (
+          {contexts.length > 0 && (
+            <Section title="Contexts">
               <div
-                key={groupKey}
                 style={{
-                  border: "1px solid var(--line)",
-                  background: "var(--panel)",
-                  padding: "10px 14px",
-                  minWidth: 160,
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))",
+                  gap: 16,
                 }}
               >
-                <div
-                  style={{
-                    color: "var(--fg3)",
-                    fontSize: 11,
-                    marginBottom: 6,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  {groupKey}
-                </div>
-                {groupValue && typeof groupValue === "object" && !Array.isArray(groupValue)
-                  ? Object.entries(groupValue as Record<string, unknown>).map((
-                    [fieldKey, fieldValue],
-                  ) => (
-                    <div key={fieldKey} style={{ fontSize: 12.5, marginBottom: 3 }}>
-                      <span style={{ color: "var(--fg2)" }}>{fieldKey}:</span>
-                      <span style={{ fontFamily: "var(--font-mono)" }}>{String(fieldValue)}</span>
-                    </div>
-                  ))
-                  : (
-                    <div style={{ fontFamily: "var(--font-mono)", fontSize: 12.5 }}>
-                      {String(groupValue)}
-                    </div>
-                  )}
+                {contexts.map(([name, value]) => (
+                  <div key={name} className="fd-card fd-card-pad">
+                    <h3 style={{ margin: "0 0 10px", fontSize: 15 }}>{name}</h3>
+                    {value && typeof value === "object" && !Array.isArray(value)
+                      ? (
+                        <Facts
+                          facts={Object.entries(value).map(([k, v]) => [k, formatValue(v)])}
+                        />
+                      )
+                      : formatValue(value)}
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-        </>
-      )}
+            </Section>
+          )}
 
-      {issue.feedback.length > 0 && (
-        <>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>User feedback</div>
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
-            {issue.feedback.map((item) => (
-              <div
-                key={item.id}
-                style={{
-                  padding: "10px 14px",
-                  borderBottom: "1px solid var(--line2)",
-                  fontSize: 13,
-                }}
-              >
-                <div style={{ color: "var(--fg)", marginBottom: 4 }}>{item.message}</div>
-                <div
-                  style={{
-                    fontFamily: "var(--font-mono)",
-                    fontSize: 11.5,
-                    color: "var(--fg3)",
-                  }}
-                >
-                  {item.name ?? "Anonymous"}
-                  {item.contactEmail ? ` · ${item.contactEmail}` : ""} · {item.receivedAt}
-                </div>
+          {issue.feedback.length > 0 && (
+            <Section title="User feedback">
+              <div className="fd-card">
+                {issue.feedback.map((item) => (
+                  <div key={item.id} className="fd-row" style={{ padding: "14px 20px" }}>
+                    <div style={{ overflowWrap: "anywhere" }}>{item.message}</div>
+                    <div className="fd-muted" style={{ marginTop: 4 }}>
+                      {[item.name ?? "Anonymous", item.contactEmail].filter(Boolean).join(", ")},
+                      {" "}
+                      <TimeAgo value={item.receivedAt} />
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            </Section>
+          )}
+        </div>
+
+        <aside aria-label="Issue facts">
+          <div className="fd-card fd-card-pad fd-section">
+            <h2 className="fd-h2">Events per day</h2>
+            <Trend points={issue.trend} height={72} detailed />
           </div>
-        </>
-      )}
+          <div className="fd-card fd-card-pad fd-section">
+            <h2 className="fd-h2">Details</h2>
+            <Facts
+              facts={[
+                ["Events", formatCount(issue.eventCount)],
+                ["Last seen", <TimeAgo key="last" value={issue.lastSeen} />],
+                ["First seen", <TimeAgo key="first" value={issue.firstSeen} />],
+                ["Environment", issue.environment],
+                ["Release", issue.release],
+              ]}
+            />
+          </div>
+          {userFacts.some(([, value]) => value) && (
+            <div className="fd-card fd-card-pad fd-section">
+              <h2 className="fd-h2">User</h2>
+              <Facts facts={userFacts} />
+            </div>
+          )}
+          {tags.length > 0 && (
+            <div className="fd-card fd-card-pad fd-section">
+              <h2 className="fd-h2">Tags</h2>
+              <Facts facts={tags.map(([k, v]) => [k, formatValue(v)])} />
+            </div>
+          )}
+          {issue.suspectCommit && (
+            <div className="fd-card fd-card-pad fd-section">
+              <h2 className="fd-h2">Suspect commit</h2>
+              <div style={{ overflowWrap: "anywhere" }}>{issue.suspectCommit.message}</div>
+              <div className="fd-muted" style={{ marginTop: 6 }}>
+                {issue.suspectCommit.author},{" "}
+                <a href={issue.suspectCommit.url} target="_blank" rel="noreferrer">
+                  {issue.suspectCommit.sha.slice(0, 7)}
+                </a>
+              </div>
+            </div>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }

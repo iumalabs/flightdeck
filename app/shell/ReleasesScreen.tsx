@@ -48,7 +48,7 @@ export function ReleasesScreen({ projectId, onSelectRelease }: ReleasesScreenPro
       <h1
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: 24,
+          fontSize: 28,
           fontWeight: 600,
           margin: "0 0 20px",
         }}
@@ -60,73 +60,75 @@ export function ReleasesScreen({ projectId, onSelectRelease }: ReleasesScreenPro
         ? null
         : releases && releases.length > 0
         ? (
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: "8px 16px",
-                borderBottom: "1px solid var(--line2)",
-                fontSize: 11,
-                color: "var(--fg3)",
-                textTransform: "uppercase",
-                letterSpacing: ".08em",
-              }}
-            >
-              <span style={{ flex: 1 }}>Version</span>
-              <span style={{ width: 90, textAlign: "right" }}>Adoption</span>
-              <span style={{ width: 110, textAlign: "right" }}>Crash-free sessions</span>
-              <span style={{ width: 100, textAlign: "right" }}>Crash-free users</span>
-              <span style={{ width: 70, textAlign: "right" }}>Deploys</span>
-            </div>
-            {releases.map((release) => (
+          <div className="fd-card" style={{ overflowX: "auto" }}>
+            <div style={{ minWidth: 640 }}>
               <div
-                key={release.id}
-                onClick={() => onSelectRelease(release.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onSelectRelease(release.id);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
                 style={{
                   display: "flex",
                   alignItems: "center",
                   gap: 12,
-                  padding: "12px 16px",
+                  padding: "8px 16px",
                   borderBottom: "1px solid var(--line2)",
-                  cursor: "pointer",
+                  fontSize: 13,
+                  color: "var(--fg3)",
+                  textTransform: "uppercase",
+                  letterSpacing: ".08em",
                 }}
               >
-                <span
-                  style={{ flex: 1, minWidth: 0, fontFamily: "var(--font-mono)", fontSize: 13 }}
-                >
-                  {release.version}
-                  {!release.dateReleased && (
-                    <span style={{ color: "var(--fg3)", fontSize: 11, marginLeft: 8 }}>
-                      unfinalized
-                    </span>
-                  )}
-                </span>
-                <span style={{ width: 90, textAlign: "right", fontSize: 12.5 }}>
-                  {formatPercent(release.adoptionPercent)}
-                </span>
-                <span style={{ width: 110, textAlign: "right", fontSize: 12.5 }}>
-                  {formatPercent(release.crashFreeSessionRate)}
-                </span>
-                <span style={{ width: 100, textAlign: "right", fontSize: 12.5 }}>
-                  {formatPercent(release.crashFreeUserRate)}
-                </span>
-                <span
-                  style={{ width: 70, textAlign: "right", fontSize: 12.5, color: "var(--fg3)" }}
-                >
-                  {release.deployCount}
-                </span>
+                <span style={{ flex: 1 }}>Version</span>
+                <span style={{ width: 90, textAlign: "right" }}>Adoption</span>
+                <span style={{ width: 110, textAlign: "right" }}>Crash-free sessions</span>
+                <span style={{ width: 100, textAlign: "right" }}>Crash-free users</span>
+                <span style={{ width: 70, textAlign: "right" }}>Deploys</span>
               </div>
-            ))}
+              {releases.map((release) => (
+                <div
+                  key={release.id}
+                  onClick={() => onSelectRelease(release.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      onSelectRelease(release.id);
+                    }
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 12,
+                    padding: "12px 16px",
+                    borderBottom: "1px solid var(--line2)",
+                    cursor: "pointer",
+                  }}
+                >
+                  <span
+                    style={{ flex: 1, minWidth: 0, fontFamily: "var(--font-mono)", fontSize: 15 }}
+                  >
+                    {release.version}
+                    {!release.dateReleased && (
+                      <span style={{ color: "var(--fg3)", fontSize: 13, marginLeft: 8 }}>
+                        unfinalized
+                      </span>
+                    )}
+                  </span>
+                  <span style={{ width: 90, textAlign: "right", fontSize: 14 }}>
+                    {formatPercent(release.adoptionPercent)}
+                  </span>
+                  <span style={{ width: 110, textAlign: "right", fontSize: 14 }}>
+                    {formatPercent(release.crashFreeSessionRate)}
+                  </span>
+                  <span style={{ width: 100, textAlign: "right", fontSize: 14 }}>
+                    {formatPercent(release.crashFreeUserRate)}
+                  </span>
+                  <span
+                    style={{ width: 70, textAlign: "right", fontSize: 14, color: "var(--fg3)" }}
+                  >
+                    {release.deployCount}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         )
         : (

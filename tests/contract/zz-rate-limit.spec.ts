@@ -22,7 +22,9 @@ test("exceeding the rate limit responds 429 with the X-Sentry-Rate-Limits header
   const url = `/api/${DEMO_PROJECT_ID}/envelope?sentry_key=${dsnKey}&sentry_version=7`;
 
   let last;
-  for (let i = 0; i < 110; i++) {
+  // The budget is 100 per fixed 60s window, and the window can reset partway through this loop, so
+  // send enough to exhaust two.
+  for (let i = 0; i < 210; i++) {
     last = await request.post(url, {
       data: buildEnvelope(crypto.randomUUID(), { message: `spam ${i}` }),
     });

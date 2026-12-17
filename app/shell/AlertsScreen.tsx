@@ -42,7 +42,7 @@ export function AlertsScreen({ projectId, onSelectCheck }: AlertsScreenProps) {
       <h1
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: 24,
+          fontSize: 28,
           fontWeight: 600,
           margin: "0 0 20px",
         }}
@@ -74,7 +74,7 @@ export function AlertsScreen({ projectId, onSelectCheck }: AlertsScreenProps) {
                   padding: "12px 16px",
                   borderBottom: "1px solid var(--line2)",
                   cursor: "pointer",
-                  fontSize: 13,
+                  fontSize: 15,
                 }}
               >
                 <span
@@ -83,18 +83,18 @@ export function AlertsScreen({ projectId, onSelectCheck }: AlertsScreenProps) {
                     height: 7,
                     borderRadius: "50%",
                     flex: "none",
-                    background: incident.resolvedAt ? "var(--fg3)" : "#FF4D4D",
+                    background: incident.resolvedAt ? "var(--fg3)" : "var(--red)",
                   }}
                 />
                 <span style={{ flex: 1, fontFamily: "var(--font-mono)" }}>
                   {incident.checkName}
                 </span>
                 <span
-                  style={{ color: incident.resolvedAt ? "var(--fg2)" : "#FF4D4D", fontSize: 12.5 }}
+                  style={{ color: incident.resolvedAt ? "var(--fg2)" : "var(--red)", fontSize: 14 }}
                 >
                   {incident.resolvedAt ? "resolved" : "open"}
                 </span>
-                <span style={{ color: "var(--fg3)", fontSize: 12 }}>{incident.openedAt}</span>
+                <span style={{ color: "var(--fg3)", fontSize: 14 }}>{incident.openedAt}</span>
               </div>
             ))}
           </div>
