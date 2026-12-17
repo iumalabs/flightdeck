@@ -15,11 +15,15 @@ test("Sentry.showReportDialog() from the real, unmodified SDK loads FlightDeck's
   const host = new URL(baseURL!).host;
   const dsn = `http://${dsnKey}@${host}/1`;
 
-  // A real page, not "about:blank" — cross-origin <script src> injection (what showReportDialog()
-  // itself does internally) does not reliably execute against the null/opaque origin
-  // "about:blank" gives (found live: the dialog script's own network request still fired and
-  // returned 200, but its DOM injection silently never ran).
-  await page.goto(baseURL!);
+  // Stands in for a customer's own page: the dialog always runs on someone else's origin. A real
+  // local server rather than page.route(), because Chrome refuses loopback requests from a page
+  // whose own address space it can't tell.
+  const customerSite = Deno.serve(
+    { port: 0, hostname: "127.0.0.1", onListen: () => {} },
+    () =>
+      new Response("<!doctype html><body></body>", { headers: { "Content-Type": "text/html" } }),
+  );
+  await page.goto(`http://127.0.0.1:${customerSite.addr.port}/`);
   await page.addScriptTag({ url: "https://browser.sentry-cdn.com/7.120.3/bundle.min.js" });
   await page.waitForFunction(() =>
     typeof (globalThis as { Sentry?: unknown }).Sentry !== "undefined"
@@ -45,4 +49,16 @@ test("Sentry.showReportDialog() from the real, unmodified SDK loads FlightDeck's
   // The real SDK injects a <script> tag pointed at this URL and relies on it loading successfully
   // (script.onload) — confirm FlightDeck's own dialog markup actually landed in the page.
   await expect(page.locator("#fd-feedback-form")).toBeAttached({ timeout: 5000 });
+
+  // Submitting must reach FlightDeck, not the customer's own origin.
+  await page.locator("#fd-feedback-form textarea").fill("It broke");
+  const submitted = page.waitForResponse((res) => res.request().method() === "POST");
+  await page.locator("#fd-feedback-form button[type=submit]").click();
+  const response = await submitted;
+  expect(new URL(response.url()).host).toBe(host);
+  expect(response.status()).toBe(200);
+  await expect(page.locator("#fd-feedback-form")).not.toBeAttached();
+
+  await page.close();
+  await customerSite.shutdown();
 });
