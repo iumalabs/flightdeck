@@ -3,6 +3,7 @@ import { sessionAuth } from "../../auth/session.ts";
 import type { SessionIdentity } from "../../auth/session.ts";
 import type { Breadcrumb, EventPayload, StackFrame, UserContext } from "../ingest/types.ts";
 import { deriveCulpritFrame } from "../ingest/fingerprint.ts";
+import { resolveOrCreateRelease } from "../ingest/release-lookup.ts";
 import { lookupSuspectCommit } from "../github/suspect-commit.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
 import { fillTrend, loadIssueTrend, loadProjectTrends } from "./trend.ts";
@@ -29,7 +30,7 @@ interface IssueRow {
   first_seen: string;
   last_seen: string;
   status: string;
-  resolved_release_id: string | null;
+  resolved_mode: string | null;
 }
 
 // List-only shape: adds the latest event's environment, selected via a correlated subquery (see
@@ -56,10 +57,10 @@ issuesRoutes.get("/", async (c) => {
   const { results } = await c.env.DB
     .prepare(
       showAll
-        ? `SELECT id, title, culprit, level, event_count, first_seen, last_seen, status, resolved_release_id,
+        ? `SELECT id, title, culprit, level, event_count, first_seen, last_seen, status, resolved_mode,
              ${LATEST_EVENT_ENVIRONMENT_SQL}
            FROM issues WHERE project_id = ?1 ORDER BY last_seen DESC`
-        : `SELECT id, title, culprit, level, event_count, first_seen, last_seen, status, resolved_release_id,
+        : `SELECT id, title, culprit, level, event_count, first_seen, last_seen, status, resolved_mode,
              ${LATEST_EVENT_ENVIRONMENT_SQL}
            FROM issues WHERE project_id = ?1 AND status = 'unresolved' ORDER BY last_seen DESC`,
     )
@@ -82,7 +83,7 @@ issuesRoutes.get("/", async (c) => {
       status: row.status,
       // A "regressed" indicator is inferred from the current state (data-model.md,
       // specs/005-releases research.md §9) — unresolved but with a resolution history.
-      regressed: row.status === "unresolved" && row.resolved_release_id !== null,
+      regressed: row.status === "unresolved" && row.resolved_mode !== null,
       // issue #129 — the latest event's environment, null when no event carried one (or none
       // retained).
       environment: row.environment,
@@ -134,7 +135,7 @@ issuesRoutes.get("/:id", async (c) => {
 
   const issue = await c.env.DB
     .prepare(
-      `SELECT id, project_id, title, culprit, level, event_count, first_seen, last_seen, status, resolved_release_id
+      `SELECT id, project_id, title, culprit, level, event_count, first_seen, last_seen, status, resolved_mode
        FROM issues WHERE id = ?1 AND project_id = ?2`,
     )
     .bind(id, project.id)
@@ -230,7 +231,7 @@ issuesRoutes.get("/:id", async (c) => {
     latestEventAt: latestEventRow?.received_at ?? null,
     trend: await loadIssueTrend(c.env.DB, id),
     status: issue.status,
-    regressed: issue.status === "unresolved" && issue.resolved_release_id !== null,
+    regressed: issue.status === "unresolved" && issue.resolved_mode !== null,
     feedback: (feedbackRows ?? []).map((row) => ({
       id: row.id,
       message: row.message,
@@ -262,17 +263,15 @@ issuesRoutes.post("/:id/resolve", async (c) => {
 
   let releaseId = body.releaseId ?? null;
   if (body.mode === "exact" && !releaseId) {
-    // Defaults to the issue's most-recently-seen event's release, when determinable
-    // (contracts/releases-internal-api.md).
+    // Defaults to the latest event's release. Events do not register releases themselves, so it may
+    // have no row yet; without one the resolution would lose track of which release it refers to.
     const latest = await c.env.DB
-      .prepare(
-        `SELECT r.id FROM events e
-         JOIN releases r ON r.project_id = e.project_id AND r.version = e.release
-         WHERE e.issue_id = ?1 ORDER BY e.received_at DESC LIMIT 1`,
-      )
+      .prepare(`SELECT release FROM events WHERE issue_id = ?1 ORDER BY received_at DESC LIMIT 1`)
       .bind(id)
-      .first<{ id: string }>();
-    releaseId = latest?.id ?? null;
+      .first<{ release: string | null }>();
+    if (latest?.release) {
+      releaseId = (await resolveOrCreateRelease(c.env.DB, issue.project_id, latest.release)).id;
+    }
   } else if (body.mode === "next-release") {
     // The resolution-time latest known release (research.md §7) — the comparison basis is
     // recomputed relative to THIS at regression-check time, not fixed at resolve time.
@@ -305,7 +304,7 @@ issuesRoutes.post("/:id/resolve", async (c) => {
 });
 
 // Reopens a resolved issue. The resolution is cleared entirely: a manual reopen is not a
-// regression, and `regressed` is inferred from a leftover resolved_release_id.
+// regression, and `regressed` is inferred from a leftover resolved_mode.
 issuesRoutes.post("/:id/unresolve", async (c) => {
   const id = c.req.param("id");
   const identity = c.get("identity");
