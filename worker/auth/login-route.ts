@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { deleteCookie } from "hono/cookie";
 import { verifyAccessJwt } from "./access-jwt.ts";
 import { mintSession, SESSION_COOKIE, setSessionCookie } from "./session.ts";
+import { safeNextPath } from "./next-path.ts";
 import { upsertUser } from "../modules/identity/users.ts";
 
 interface Env {
@@ -35,7 +36,7 @@ loginRoute.get("/login", async (c) => {
   const token = await mintSession(operator, c.env);
   setSessionCookie(c, token);
 
-  return c.redirect("/web-app/", 302);
+  return c.redirect(safeNextPath(c.req.query("next")), 302);
 });
 
 // fd_session is HttpOnly (constitution Principle IX), so client JS cannot clear it directly —

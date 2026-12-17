@@ -10,6 +10,8 @@ import { tracesRoutes } from "./modules/traces/routes.ts";
 import { logExportRoutes, logsRoutes } from "./modules/logs/routes.ts";
 import { uptimeRoutes } from "./modules/uptime/routes.ts";
 import { runDueUptimeChecks } from "./modules/uptime/schedule.ts";
+import { telegramRoutes } from "./modules/alerts/routes.ts";
+import type { TelegramEnv } from "./modules/alerts/telegram.ts";
 import { feedbackRoutes } from "./modules/feedback/routes.ts";
 import { handleDialogGet, handleDialogPost } from "./modules/feedback/dialog.ts";
 import {
@@ -32,7 +34,7 @@ import { RateLimiter } from "./durable-objects/rate-limiter.ts";
 import { LiveTail } from "./durable-objects/live-tail.ts";
 import { APP_VERSION } from "./version.ts";
 
-interface Env {
+interface Env extends TelegramEnv {
   ASSETS: Fetcher;
   DB: D1Database;
   SOURCE_MAPS: R2Bucket;
@@ -90,6 +92,7 @@ app.route("/api/internal/v1/issues", issuesRoutes);
 app.route("/api/internal/v1/projects", projectsRoutes);
 app.route("/api/internal/v1/projects", githubRoutes);
 app.route("/api/internal/v1/projects", logExportRoutes);
+app.route("/api/internal/v1/projects", telegramRoutes);
 app.route("/api/internal/v1/traces", tracesRoutes);
 app.route("/api/internal/v1/logs", logsRoutes);
 app.route("/api/internal/v1/releases", releasesInternalRoutes);

@@ -2,8 +2,10 @@ import { applyOutcome } from "./decide.ts";
 import { runHttpCheck } from "./http-check.ts";
 import { runTcpCheck } from "./tcp-check.ts";
 import { deliverWebhook } from "./webhook.ts";
+import { notifyIncident } from "../alerts/notify.ts";
+import type { TelegramEnv } from "../alerts/telegram.ts";
 
-interface Env {
+interface Env extends TelegramEnv {
   DB: D1Database;
 }
 
@@ -177,6 +179,15 @@ export async function runCheck(
       checkName: check.name,
       event: incidentOpened ? "incident.opened" : "incident.resolved",
       incidentId,
+    });
+  }
+
+  if (incidentOpened || incidentResolved) {
+    await notifyIncident(env, {
+      checkId,
+      checkName: check.name,
+      opened: incidentOpened,
+      detail: outcome.detail,
     });
   }
 

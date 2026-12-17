@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 import { E2E_API_TOKEN_PEPPER, E2E_SESSION_SECRET } from "./tests/e2e/support/constants.ts";
+import { FAKE_TELEGRAM_PORT, FAKE_TELEGRAM_TOKEN } from "./tests/contract/support/telegram.ts";
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -26,7 +27,7 @@ export default defineConfig({
     // specs/005-releases) is passed the same way — releases-and-resolve.spec.ts exercises the
     // API-token release-management flow, which requires the pepper to be bound.
     command:
-      `deno run -A npm:vite build && deno run -A npm:wrangler dev --port 8787 --env preview --var SESSION_SECRET:${E2E_SESSION_SECRET} --var API_TOKEN_PEPPER:${E2E_API_TOKEN_PEPPER}`,
+      `deno run -A npm:vite build && deno run -A npm:wrangler dev --port 8787 --env preview --var SESSION_SECRET:${E2E_SESSION_SECRET} --var API_TOKEN_PEPPER:${E2E_API_TOKEN_PEPPER} --var TELEGRAM_BOT_TOKEN:${FAKE_TELEGRAM_TOKEN} --var TELEGRAM_API_URL:http://127.0.0.1:${FAKE_TELEGRAM_PORT}`,
     port: 8787,
     reuseExistingServer: !Deno.env.get("CI"),
     timeout: 60_000,

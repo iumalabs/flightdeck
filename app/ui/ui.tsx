@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import type { ApiFailure } from "../lib/use-api.ts";
+import { loginHref } from "../lib/login.ts";
 import { formatAbsolute, formatRelative } from "../lib/format.ts";
 
 export type Tone = "neutral" | "danger" | "warning" | "info" | "success";
@@ -118,7 +119,7 @@ export function LoadError(
         <Empty
           title="Your session has ended"
           body="Sign in again to continue where you left off."
-          action={<a href="/login">Sign in</a>}
+          action={<a href={loginHref()}>Sign in</a>}
         />
       </div>
     );

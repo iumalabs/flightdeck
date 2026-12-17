@@ -27,6 +27,8 @@ import {
 } from "./release-health.ts";
 import { findNextReleaseAfter, resolveOrCreateRelease } from "./release-lookup.ts";
 import { isRegression } from "./regression.ts";
+import { notifyIssue } from "../alerts/notify.ts";
+import type { TelegramEnv } from "../alerts/telegram.ts";
 import { insertWidgetFeedback } from "../feedback/ingest.ts";
 import type { EventPayload } from "./types.ts";
 import type { QueuedTransaction } from "./trace-consumer.ts";
@@ -35,7 +37,7 @@ import { normalizeRecord } from "./log-consumer.ts";
 import type { RateLimiter } from "../../durable-objects/rate-limiter.ts";
 import type { LiveTail } from "../../durable-objects/live-tail.ts";
 
-interface Env {
+interface Env extends TelegramEnv {
   DB: D1Database;
   SOURCE_MAPS: R2Bucket;
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
@@ -488,54 +490,75 @@ async function processItem(
 
   // From here on, this request is the sole winner of the dedup race for this sdk_event_id — safe
   // to apply the issue-counter increment and the regression-reopen check exactly once.
-  await c.env.DB
+  const counted = await c.env.DB
     .prepare(
-      `UPDATE issues SET event_count = event_count + 1, last_seen = datetime('now') WHERE id = ?1`,
+      `UPDATE issues SET event_count = event_count + 1, last_seen = datetime('now') WHERE id = ?1
+       RETURNING event_count`,
     )
     .bind(issue.id)
-    .run();
+    .first<{ event_count: number }>();
 
-  // specs/005-releases research.md §7: a resolved issue automatically reopens when a later
-  // release's occurrence arrives — extends this existing "event" path, not a new endpoint/job.
+  let regressed = false;
   if (
-    issue.status === "resolved" && issue.resolved_release_id && event.release &&
-    (issue.resolved_mode === "exact" || issue.resolved_mode === "next-release")
+    issue.status === "resolved" && await hasRegressed(c.env.DB, project.id, issue, event.release)
   ) {
-    const resolvedReleaseRow = await c.env.DB
-      .prepare(`SELECT id, created_at FROM releases WHERE id = ?1`)
-      .bind(issue.resolved_release_id)
-      .first<{ id: string; created_at: string }>();
-    const newEventReleaseRow = await resolveOrCreateRelease(c.env.DB, project.id, event.release);
-
-    if (resolvedReleaseRow) {
-      const resolvedRelease = {
-        id: resolvedReleaseRow.id,
-        createdAt: resolvedReleaseRow.created_at,
-      };
-      const newEventRelease = {
-        id: newEventReleaseRow.id,
-        createdAt: newEventReleaseRow.created_at,
-      };
-      const nextReleaseRow = issue.resolved_mode === "next-release"
-        ? await findNextReleaseAfter(c.env.DB, project.id, resolvedReleaseRow.created_at)
-        : null;
-      const nextRelease = nextReleaseRow
-        ? { id: nextReleaseRow.id, createdAt: nextReleaseRow.created_at }
-        : null;
-      const regressed = isRegression(
-        issue.resolved_mode,
-        resolvedRelease,
-        nextRelease,
-        newEventRelease,
-      );
-      if (regressed) {
-        await c.env.DB
-          .prepare(`UPDATE issues SET status = 'unresolved' WHERE id = ?1`)
-          .bind(issue.id)
-          .run();
-      }
-    }
+    const reopened = await c.env.DB
+      .prepare(`UPDATE issues SET status = 'unresolved' WHERE id = ?1 AND status = 'resolved'`)
+      .bind(issue.id)
+      .run();
+    regressed = (reopened.meta.changes ?? 0) > 0;
   }
+
+  // Exactly one request sees the count reach 1, and one wins the reopening, so each alert is sent
+  // once. The SDK does not wait for it.
+  if (regressed || counted?.event_count === 1) {
+    c.executionCtx.waitUntil(notifyIssue(c.env, project.id, {
+      kind: regressed ? "regressed" : "new",
+      issueId: issue.id,
+      title,
+      culprit,
+      level,
+      environment: event.environment,
+      release: event.release,
+    }));
+  }
+}
+
+// Whether a new occurrence reopens a resolved issue (specs/005-releases research.md §7). Release
+// order decides when both sides have a release. Otherwise there is nothing to compare, and the issue
+// reopens (issue #167): hiding an error that keeps happening is the worse mistake. The exception is
+// "resolve in next release" in a project that does report releases, where an occurrence without one
+// says nothing about the next release.
+async function hasRegressed(
+  db: D1Database,
+  projectId: string,
+  issue: { resolved_release_id: string | null; resolved_mode: string | null },
+  eventRelease: string | undefined,
+): Promise<boolean> {
+  const mode = issue.resolved_mode === "next-release" ? "next-release" : "exact";
+  if (!issue.resolved_release_id) return true;
+  if (!eventRelease) return mode === "exact";
+
+  const resolvedRelease = await db
+    .prepare(`SELECT id, created_at FROM releases WHERE id = ?1`)
+    .bind(issue.resolved_release_id)
+    .first<{ id: string; created_at: string }>();
+  if (!resolvedRelease) return true;
+
+  const newRelease = await resolveOrCreateRelease(db, projectId, eventRelease);
+  const nextRelease = mode === "next-release"
+    ? await findNextReleaseAfter(db, projectId, resolvedRelease.created_at)
+    : null;
+  const ordering = (row: { id: string; created_at: string }) => ({
+    id: row.id,
+    createdAt: row.created_at,
+  });
+  return isRegression(
+    mode,
+    ordering(resolvedRelease),
+    nextRelease && ordering(nextRelease),
+    ordering(newRelease),
+  );
 }
 
 ingestRoutes.use("/:projectId/envelope", ingestCors);

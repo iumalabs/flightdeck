@@ -24,6 +24,7 @@ import { CheckDetailScreen } from "./CheckDetailScreen.tsx";
 import { FeedbackScreen } from "./FeedbackScreen.tsx";
 import { AlertsScreen } from "./AlertsScreen.tsx";
 import { SettingsScreen } from "./SettingsScreen.tsx";
+import { TelegramSettings } from "./TelegramSettings.tsx";
 import { InstallSdkScreen } from "./InstallSdkScreen.tsx";
 
 export interface AppShellProps {
@@ -222,14 +223,17 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
         return <AlertsScreen projectId={projectId} onSelectCheck={open("uptime")} />;
       case "settings":
         return (
-          <SettingsScreen
-            session={session}
-            project={project}
-            onProjectCreated={(next) => {
-              setCreated((prev) => [...prev, next]);
-              selectProject(next.id);
-            }}
-          />
+          <>
+            <SettingsScreen
+              session={session}
+              project={project}
+              onProjectCreated={(next) => {
+                setCreated((prev) => [...prev, next]);
+                selectProject(next.id);
+              }}
+            />
+            <TelegramSettings project={project} />
+          </>
         );
       case "setup":
         return <InstallSdkScreen project={project} />;
