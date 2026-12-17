@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.15.0](https://github.com/iumalabs/flightdeck/compare/v0.14.1...v0.15.0) (2026-12-17)
+
+
+### Features
+
+* **ui:** rebuild the app shell, overview and issue screens ([#168](https://github.com/iumalabs/flightdeck/issues/168)) ([1378627](https://github.com/iumalabs/flightdeck/commit/1378627969b0d64816116841eb17de78484c146d))
+
+
+### Bug Fixes
+
+* **ingest:** accept compressed and cross-origin SDK traffic, tolerate malformed items ([#159](https://github.com/iumalabs/flightdeck/issues/159)) ([1d82194](https://github.com/iumalabs/flightdeck/commit/1d8219431e47e4b08e7f8f9b8df3d852dbc76884))
+* **uptime:** run checks at their configured interval and reject unusable targets ([#160](https://github.com/iumalabs/flightdeck/issues/160)) ([cbea388](https://github.com/iumalabs/flightdeck/commit/cbea388729a821b58ce08aad00475b034bd3aab7))
+* verify control-plane request origin, send security headers, fix log retention ([#161](https://github.com/iumalabs/flightdeck/issues/161)) ([b4c4f9b](https://github.com/iumalabs/flightdeck/commit/b4c4f9bb615be8e9a55fe746a3a8a0b1f4963c90))
+
 ## [0.14.1](https://github.com/iumalabs/flightdeck/compare/v0.14.0...v0.14.1) (2026-08-28)
 
 
