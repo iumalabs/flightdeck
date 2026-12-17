@@ -626,14 +626,15 @@ apiTokensRoutes.post("/:id/api-tokens", async (c) => {
 });
 
 apiTokensRoutes.delete("/:id/api-tokens/:tokenId", async (c) => {
+  const projectId = c.req.param("id");
   const tokenId = c.req.param("tokenId");
   const identity = c.get("identity");
 
   await c.env.DB
     .prepare(
-      `UPDATE api_tokens SET revoked_at = datetime('now') WHERE id = ?1 AND revoked_at IS NULL`,
+      `UPDATE api_tokens SET revoked_at = datetime('now') WHERE id = ?1 AND project_id = ?2 AND revoked_at IS NULL`,
     )
-    .bind(tokenId)
+    .bind(tokenId, projectId)
     .run();
 
   await c.env.DB

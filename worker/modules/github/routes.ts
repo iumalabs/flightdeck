@@ -37,6 +37,11 @@ githubRoutes.post("/:id/github/connect", async (c) => {
   // issue #98 — confirm against GitHub's real API that the installation ID is genuine and that its
   // token actually covers the given owner/repo before persisting anything. Never trust the shape
   // check above alone; a well-formed string can still be a completely fabricated ID.
+  // Interpolated into a GitHub API path signed with the App's own credentials.
+  if (!/^\d+$/.test(body.installationId)) {
+    return c.text("The installation ID must be a number.", 400);
+  }
+
   const verification = await verifyInstallationCoversRepo(
     c.env.GITHUB_APP_ID,
     c.env.GITHUB_APP_PRIVATE_KEY,

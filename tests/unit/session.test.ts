@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { mintSession, verifySessionToken } from "../../worker/auth/session.ts";
+import { isForeignOrigin, mintSession, verifySessionToken } from "../../worker/auth/session.ts";
 
 const ENV = { SESSION_SECRET: "unit-test-secret-do-not-use-in-prod" };
 
@@ -27,4 +27,19 @@ Deno.test("verifySessionToken returns null for a token signed with a different s
 Deno.test("verifySessionToken returns null for garbage input", async () => {
   const identity = await verifySessionToken("not-a-jwt-at-all", ENV);
   assertEquals(identity, null);
+});
+
+Deno.test("isForeignOrigin accepts this host and clients without an Origin, and nothing else", () => {
+  const check = (origin?: string) =>
+    isForeignOrigin(
+      new Request("https://flightdeck.iuma.dev/api/internal/v1/projects", {
+        method: "POST",
+        headers: origin ? { Origin: origin } : {},
+      }),
+    );
+  assertEquals(check(), false);
+  assertEquals(check("https://flightdeck.iuma.dev"), false);
+  assertEquals(check("https://other.iuma.dev"), true);
+  assertEquals(check("https://flightdeck.iuma.dev.evil.test"), true);
+  assertEquals(check("null"), true);
 });

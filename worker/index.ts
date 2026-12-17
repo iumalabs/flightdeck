@@ -179,12 +179,18 @@ export default {
     // specs/006-uptime-monitoring research.md §5 extends it further to check_runs — `checks`/
     // `incidents` are NOT pruned, low-volume summary/configuration data.
     ctx.waitUntil(
-      Promise.all([
+      Promise.allSettled([
         pruneOldEvents(env.DB),
         pruneOldTransactions(env.DB),
         pruneOldLogBatches(env.DB, env.LOGS),
         pruneOldCheckRuns(env.DB),
-      ]).then(() => undefined),
+      ]).then((outcomes) => {
+        for (const outcome of outcomes) {
+          if (outcome.status === "rejected") {
+            console.error("retention prune failed", outcome.reason);
+          }
+        }
+      }),
     );
   },
 

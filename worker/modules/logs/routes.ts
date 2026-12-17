@@ -11,6 +11,7 @@ import {
 } from "./r2-provision.ts";
 import type { LiveTail } from "../../durable-objects/live-tail.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
+import { isNumericProjectId } from "../ingest/dsn-auth.ts";
 
 interface Env {
   DB: D1Database;
@@ -142,6 +143,13 @@ export const logExportRoutes = new Hono<
 >();
 
 logExportRoutes.use("*", sessionAuth);
+
+// The project id becomes part of a Cloudflare API URL and bucket name called with the account-level
+// R2 admin token, so only a well-formed id may get that far.
+logExportRoutes.use("/:id/log-export/*", async (c, next) => {
+  if (!isNumericProjectId(c.req.param("id"))) return c.text("Not Found", 404);
+  await next();
+});
 
 interface BatchKeyRow {
   r2_object_key: string;

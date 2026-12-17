@@ -31,8 +31,8 @@ class FakeLogsD1 {
 
 class FakeLogsR2 {
   deleted: string[] = [];
-  delete = (key: string) => {
-    this.deleted.push(key);
+  delete = (keys: string[]) => {
+    this.deleted.push(...keys);
     return Promise.resolve();
   };
 }
@@ -87,4 +87,26 @@ Deno.test("pruneOldLogBatches returns the number of batches pruned", async () =>
 Deno.test("LOG_RETENTION_DAYS is the shortest window of any module (shorter than events and transactions)", () => {
   assertEquals(LOG_RETENTION_DAYS < TRANSACTION_RETENTION_DAYS, true);
   assertEquals(LOG_RETENTION_DAYS < RETENTION_DAYS, true);
+});
+
+Deno.test("pruneOldLogBatches never binds more parameters than D1 allows", async () => {
+  const rows = Array.from({ length: 250 }, (_, i) => ({ id: `b${i}`, r2_object_key: `k${i}` }));
+  const boundCounts: number[] = [];
+  const db = {
+    prepare: (_sql: string) => ({
+      bind: (...args: unknown[]) => {
+        boundCounts.push(args.length);
+        return { all: () => Promise.resolve({ results: rows }) };
+      },
+    }),
+    batch: () => Promise.resolve([]),
+  };
+  const bucket = new FakeLogsR2();
+  const pruned = await pruneOldLogBatches(
+    db as unknown as D1Database,
+    bucket as unknown as R2Bucket,
+  );
+  assertEquals(pruned, 250);
+  assertEquals(bucket.deleted.length, 250);
+  assertEquals(Math.max(...boundCounts) <= 100, true);
 });
