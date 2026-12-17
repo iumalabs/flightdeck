@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.0](https://github.com/iumalabs/flightdeck/compare/v0.15.0...v0.16.0) (2026-12-17)
+
+
+### Features
+
+* **alerts:** Telegram alerts, and reopen resolved issues without a release ([#171](https://github.com/iumalabs/flightdeck/issues/171)) ([6da683b](https://github.com/iumalabs/flightdeck/commit/6da683ba529e5d7719c75b8558b7fefc0431a57e))
+* **ui:** move the remaining screens to the shared components ([#172](https://github.com/iumalabs/flightdeck/issues/172)) ([8654c1a](https://github.com/iumalabs/flightdeck/commit/8654c1a645444014c30fa7ea6de958560b9874e0))
+
 ## [0.15.0](https://github.com/iumalabs/flightdeck/compare/v0.14.1...v0.15.0) (2026-12-17)
 
 
