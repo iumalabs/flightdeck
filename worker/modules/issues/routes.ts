@@ -5,6 +5,7 @@ import type { Breadcrumb, EventPayload, StackFrame, UserContext } from "../inges
 import { deriveCulpritFrame } from "../ingest/fingerprint.ts";
 import { lookupSuspectCommit } from "../github/suspect-commit.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
+import { fillTrend, loadIssueTrend, loadProjectTrends } from "./trend.ts";
 
 interface Env {
   DB: D1Database;
@@ -65,6 +66,10 @@ issuesRoutes.get("/", async (c) => {
     .bind(project.id)
     .all<IssueListRow>();
 
+  const now = new Date();
+  const trends = await loadProjectTrends(c.env.DB, project.id, now);
+  const emptyTrend = fillTrend(new Map(), now);
+
   return c.json({
     issues: (results ?? []).map((row) => ({
       id: row.id,
@@ -81,6 +86,7 @@ issuesRoutes.get("/", async (c) => {
       // issue #129 — the latest event's environment, null when no event carried one (or none
       // retained).
       environment: row.environment,
+      trend: trends.get(row.id) ?? emptyTrend,
     })),
   });
 });
@@ -89,6 +95,8 @@ interface EventRow {
   payload: string;
   trace_id: string | null;
   environment: string | null;
+  release: string | null;
+  received_at: string;
 }
 
 interface LatestEvent {
@@ -138,7 +146,7 @@ issuesRoutes.get("/:id", async (c) => {
 
   const latestEventRow = await c.env.DB
     .prepare(
-      `SELECT payload, trace_id, environment FROM events WHERE issue_id = ?1 ORDER BY received_at DESC LIMIT 1`,
+      `SELECT payload, trace_id, environment, release, received_at FROM events WHERE issue_id = ?1 ORDER BY received_at DESC LIMIT 1`,
     )
     .bind(id)
     .first<EventRow>();
@@ -218,6 +226,9 @@ issuesRoutes.get("/:id", async (c) => {
     // issue #129 — the latest event's environment, null when no event carried one (or none
     // retained).
     environment: latestEventRow?.environment ?? null,
+    release: latestEventRow?.release ?? null,
+    latestEventAt: latestEventRow?.received_at ?? null,
+    trend: await loadIssueTrend(c.env.DB, id),
     status: issue.status,
     regressed: issue.status === "unresolved" && issue.resolved_release_id !== null,
     feedback: (feedbackRows ?? []).map((row) => ({
@@ -291,4 +302,34 @@ issuesRoutes.post("/:id/resolve", async (c) => {
     .run();
 
   return c.json({ status: "resolved", resolvedReleaseId: releaseId, resolvedMode: body.mode });
+});
+
+// Reopens a resolved issue. The resolution is cleared entirely: a manual reopen is not a
+// regression, and `regressed` is inferred from a leftover resolved_release_id.
+issuesRoutes.post("/:id/unresolve", async (c) => {
+  const id = c.req.param("id");
+  const identity = c.get("identity");
+  const issue = await c.env.DB
+    .prepare(`SELECT id FROM issues WHERE id = ?1`)
+    .bind(id)
+    .first<{ id: string }>();
+  if (!issue) return c.text("Not Found", 404);
+
+  await c.env.DB.batch([
+    c.env.DB
+      .prepare(
+        `UPDATE issues SET status = 'unresolved', resolved_release_id = NULL, resolved_mode = NULL WHERE id = ?1`,
+      )
+      .bind(id),
+    c.env.DB
+      .prepare(`INSERT INTO audit_log (id, actor_sub, action, after_json) VALUES (?1, ?2, ?3, ?4)`)
+      .bind(
+        crypto.randomUUID(),
+        identity.sub,
+        "issue.unresolve",
+        JSON.stringify({ issueId: id }),
+      ),
+  ]);
+
+  return c.json({ status: "unresolved" });
 });
