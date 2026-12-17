@@ -75,9 +75,7 @@ Deno.test("buildDialogScript safely escapes a prefill value containing quotes/HT
 // Fakes for handleDialogGet/handleDialogPost's rate-limit (tasks.md T028) and payload-size
 // (T029) guards — same minimal-fake pattern as tests/unit/dsn-auth.test.ts's FakeD1.
 
-// Throws if queried at all — proves the 429/413 rejections below return BEFORE any D1 call,
-// mirroring the envelope path's "fail closed with no DB/DO call" ordering
-// (worker/modules/ingest/routes.ts).
+// Throws if queried at all — proves the 413 rejection below returns BEFORE any D1 call.
 class UnreachableD1 {
   prepare(): never {
     throw new Error("D1 should not be queried when the request is rejected before that point");
@@ -104,9 +102,14 @@ function unreachableRateLimiter() {
   };
 }
 
+// Resolves the DSN lookup to a fixed row (or to nothing, for an unknown key).
+function fakeProjectLookup(row: { id: string } | null) {
+  return { prepare: () => ({ bind: () => ({ first: () => Promise.resolve(row) }) }) };
+}
+
 type DialogEnv = Parameters<typeof handleDialogGet>[1];
 
-const VALID_DSN = "https://abc123@127.0.0.1:8787/demo";
+const VALID_DSN = "https://abc123@127.0.0.1:8787/1";
 
 Deno.test("handleDialogGet returns 429 with X-Sentry-Rate-Limits when the DSN key's budget is exhausted", async () => {
   const request = new Request(
@@ -115,7 +118,7 @@ Deno.test("handleDialogGet returns 429 with X-Sentry-Rate-Limits when the DSN ke
     }&eventId=evt-1`,
   );
   const env = {
-    DB: new UnreachableD1(),
+    DB: fakeProjectLookup({ id: "1" }),
     RATE_LIMITER: fakeRateLimiter({ allowed: false, retryAfterSeconds: 42 }),
   } as unknown as DialogEnv;
 
@@ -141,7 +144,7 @@ Deno.test("handleDialogPost returns 429 with X-Sentry-Rate-Limits when the DSN k
     },
   );
   const env = {
-    DB: new UnreachableD1(),
+    DB: fakeProjectLookup({ id: "1" }),
     RATE_LIMITER: fakeRateLimiter({ allowed: false, retryAfterSeconds: 7 }),
   } as unknown as DialogEnv;
 
@@ -174,4 +177,31 @@ Deno.test("handleDialogPost rejects an oversized body with 413 before touching t
 
   const res = await handleDialogPost(request, env);
   assertEquals(res.status, 413);
+});
+
+Deno.test("an unknown DSN key is rejected without creating rate-limit state", async () => {
+  const url = `https://flightdeck.iuma.dev/api/embed/error-page?dsn=${
+    encodeURIComponent(VALID_DSN)
+  }&eventId=evt-1`;
+  const env = {
+    DB: fakeProjectLookup(null),
+    RATE_LIMITER: unreachableRateLimiter(),
+  } as unknown as DialogEnv;
+
+  assertEquals((await handleDialogGet(new Request(url), env)).status, 404);
+  const post = new Request(url, { method: "POST", body: new URLSearchParams({ comments: "x" }) });
+  assertEquals((await handleDialogPost(post, env)).status, 404);
+});
+
+Deno.test("handleDialogGet submits back to FlightDeck, not to the page embedding the script", async () => {
+  const url = `https://flightdeck.iuma.dev/api/embed/error-page/?dsn=${
+    encodeURIComponent(VALID_DSN)
+  }&eventId=evt-1`;
+  const env = {
+    DB: fakeProjectLookup({ id: "1" }),
+    RATE_LIMITER: fakeRateLimiter({ allowed: true, retryAfterSeconds: 0 }),
+  } as unknown as DialogEnv;
+
+  const script = await (await handleDialogGet(new Request(url), env)).text();
+  assertMatch(script, /fetch\("https:\/\/flightdeck\.iuma\.dev\/api\/embed\/error-page\//);
 });

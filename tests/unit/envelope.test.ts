@@ -65,3 +65,9 @@ Deno.test("parseEnvelope returns null for an item header with no terminating new
   const parsed = parseEnvelope(bytesOf(body));
   assertEquals(parsed, null);
 });
+
+Deno.test("parseEnvelope rejects an item length that would not move the cursor forward", () => {
+  for (const length of [-30, -1, 0.5]) {
+    assertEquals(parseEnvelope(bytesOf(`{}\n{"type":"event","length":${length}}\n{}`)), null);
+  }
+});

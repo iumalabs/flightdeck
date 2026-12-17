@@ -7,6 +7,7 @@ export interface SessionOutcome {
   date: string; // YYYY-MM-DD (UTC)
   status: "exited" | "crashed" | "errored" | "abnormal";
   did: string | null;
+  count: number; // sessions this outcome stands for: 1, or a pre-aggregated bucket's own total
 }
 
 interface RawSingleSession {
@@ -61,7 +62,18 @@ function extractFromSingleSession(payload: RawSingleSession): SessionOutcome[] {
     date: toDateOnly(payload.started),
     status,
     did: payload.did ?? null,
+    count: 1,
   }];
+}
+
+// Aggregate counts come from the client, so they are carried as numbers — never expanded into one
+// object per session, which would let a tiny payload allocate an arbitrary amount of memory.
+const MAX_AGGREGATES = 1_000;
+const MAX_AGGREGATE_COUNT = 1_000_000;
+
+function toCount(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) return 0;
+  return Math.min(Math.floor(value), MAX_AGGREGATE_COUNT);
 }
 
 function extractFromSessionsBatch(payload: RawSessionsBatch): SessionOutcome[] {
@@ -70,19 +82,11 @@ function extractFromSessionsBatch(payload: RawSessionsBatch): SessionOutcome[] {
   if (!release) return [];
 
   const outcomes: SessionOutcome[] = [];
-  for (const bucket of payload.aggregates ?? []) {
+  for (const bucket of (payload.aggregates ?? []).slice(0, MAX_AGGREGATES)) {
     const date = toDateOnly(bucket.started);
-    for (let i = 0; i < (bucket.exited ?? 0); i++) {
-      outcomes.push({ release, environment, date, status: "exited", did: null });
-    }
-    for (let i = 0; i < (bucket.errored ?? 0); i++) {
-      outcomes.push({ release, environment, date, status: "errored", did: null });
-    }
-    for (let i = 0; i < (bucket.crashed ?? 0); i++) {
-      outcomes.push({ release, environment, date, status: "crashed", did: null });
-    }
-    for (let i = 0; i < (bucket.abnormal ?? 0); i++) {
-      outcomes.push({ release, environment, date, status: "abnormal", did: null });
+    for (const status of ["exited", "errored", "crashed", "abnormal"] as const) {
+      const count = toCount(bucket[status]);
+      if (count > 0) outcomes.push({ release, environment, date, status, did: null, count });
     }
   }
   return outcomes;
@@ -122,9 +126,9 @@ export function foldOutcomesIntoCounters(
       sessionsCrashed: 0,
       sessionsErrored: 0,
     };
-    bucket.sessionsTotal += 1;
-    if (outcome.status === "crashed") bucket.sessionsCrashed += 1;
-    else if (outcome.status === "errored") bucket.sessionsErrored += 1;
+    bucket.sessionsTotal += outcome.count;
+    if (outcome.status === "crashed") bucket.sessionsCrashed += outcome.count;
+    else if (outcome.status === "errored") bucket.sessionsErrored += outcome.count;
     buckets.set(key, bucket);
   }
   return buckets;
