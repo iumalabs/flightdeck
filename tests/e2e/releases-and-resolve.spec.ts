@@ -73,8 +73,8 @@ test("releases list -> detail shows health figures; issue resolve/regression flo
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Releases", exact: true })).toBeVisible();
 
-  const releaseRowButton = page.locator('[role="button"]').filter({ hasText: version });
-  await releaseRowButton.focus();
+  const releaseRowLink = page.getByRole("link", { name: version });
+  await releaseRowLink.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: version })).toBeVisible();
 

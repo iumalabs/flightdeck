@@ -1,527 +1,22 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Session } from "../lib/use-session.ts";
+import { useAction } from "../lib/use-action.ts";
+import {
+  ActionNotice,
+  Button,
+  ConfirmButton,
+  CopyBlock,
+  Facts,
+  Field,
+  PageHeader,
+  Section,
+} from "../ui/ui.tsx";
 
 interface Project {
   id: string;
   name: string;
   dsn: string;
 }
-
-type UploadStatus = { kind: "idle" } | { kind: "success" } | { kind: "error"; message: string } | {
-  kind: "deleted";
-};
-
-// issue #125 — no list-of-uploaded-source-maps UI exists yet (that's a separate, larger feature);
-// this wires a delete control to the id the upload itself just returned, so a bad upload (e.g. a
-// non-JSON file that would otherwise permanently 500 every event referencing it) can be undone and
-// replaced immediately, matching ApiTokenSection's generate-then-revoke-by-returned-id shape below.
-function SourceMapUpload({ project }: { project: Project | null }) {
-  const [release, setRelease] = useState("");
-  const [pathPattern, setPathPattern] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [status, setStatus] = useState<UploadStatus>({ kind: "idle" });
-  const [lastUploadId, setLastUploadId] = useState("");
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!project || !file) return;
-
-    const form = new FormData();
-    form.set("release", release);
-    form.set("minifiedPathPattern", pathPattern);
-    form.set("file", file);
-
-    const res = await fetch(`/api/internal/v1/projects/${project.id}/source-maps`, {
-      method: "POST",
-      credentials: "same-origin",
-      body: form,
-    });
-
-    if (res.ok) {
-      const body = await res.json() as { id: string };
-      setLastUploadId(body.id);
-      setStatus({ kind: "success" });
-      setRelease("");
-      setPathPattern("");
-      setFile(null);
-    } else {
-      setStatus({
-        kind: "error",
-        message: res.status === 413 ? "File too large." : "Upload failed.",
-      });
-    }
-  };
-
-  const deleteLastUpload = async () => {
-    if (!project || !lastUploadId) return;
-    const res = await fetch(
-      `/api/internal/v1/projects/${project.id}/source-maps/${lastUploadId}`,
-      { method: "DELETE", credentials: "same-origin" },
-    );
-    if (res.ok) {
-      setLastUploadId("");
-      setStatus({ kind: "deleted" });
-    } else {
-      setStatus({ kind: "error", message: "Delete failed." });
-    }
-  };
-
-  return (
-    <div
-      style={{
-        border: "1px solid var(--line)",
-        background: "var(--panel)",
-        maxWidth: 480,
-        padding: 18,
-      }}
-    >
-      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Upload source map</div>
-      <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <input
-          placeholder="Release (e.g. 1.4.2)"
-          value={release}
-          onChange={(e) => setRelease(e.target.value)}
-          required
-          style={inputStyle}
-        />
-        <input
-          placeholder="Minified path (e.g. app.min.js)"
-          value={pathPattern}
-          onChange={(e) => setPathPattern(e.target.value)}
-          required
-          style={inputStyle}
-        />
-        <input
-          type="file"
-          accept=".map,application/json"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          required
-          style={{ fontSize: 14 }}
-        />
-        <div style={{ display: "flex", gap: 8 }}>
-          <button type="submit" disabled={!project} style={buttonStyle}>
-            Upload
-          </button>
-          <button
-            type="button"
-            onClick={deleteLastUpload}
-            disabled={!project || !lastUploadId}
-            style={secondaryButtonStyle}
-          >
-            Delete last upload
-          </button>
-        </div>
-        {status.kind === "success" && (
-          <span style={{ color: "var(--accent-text)", fontSize: 14 }}>Uploaded.</span>
-        )}
-        {status.kind === "deleted" && (
-          <span style={{ color: "var(--fg2)", fontSize: 14 }}>Source map deleted.</span>
-        )}
-        {status.kind === "error" && (
-          <span style={{ color: "var(--red)", fontSize: 14 }}>{status.message}</span>
-        )}
-      </form>
-    </div>
-  );
-}
-
-type CreateProjectStatus = { kind: "idle" } | { kind: "created"; dsn: string } | {
-  kind: "error";
-  message: string;
-};
-
-// contracts/projects-internal-api.md's POST /api/internal/v1/projects (specs/008-multi-project-
-// support) — the natural home alongside this screen's other per-project admin sections. Shows the
-// returned `dsn` inline on success (spec User Story 3), no separate navigation.
-function CreateProjectForm({ onCreated }: { onCreated: (project: Project) => void }) {
-  const [name, setName] = useState("");
-  const [baseUrl, setBaseUrl] = useState("");
-  const [status, setStatus] = useState<CreateProjectStatus>({ kind: "idle" });
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-
-    // issue #72 — `baseUrl` is optional; only sent when non-empty, so an unchanged (empty) field
-    // reproduces the exact same request body project creation has always sent.
-    const trimmedBaseUrl = baseUrl.trim();
-    const res = await fetch("/api/internal/v1/projects", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(trimmedBaseUrl ? { name, baseUrl: trimmedBaseUrl } : { name }),
-    });
-
-    if (res.ok) {
-      const project = await res.json() as Project;
-      setStatus({ kind: "created", dsn: project.dsn });
-      setName("");
-      setBaseUrl("");
-      onCreated(project);
-    } else {
-      setStatus({ kind: "error", message: "Could not create project." });
-    }
-  };
-
-  return (
-    <div
-      style={{
-        border: "1px solid var(--line)",
-        background: "var(--panel)",
-        maxWidth: 480,
-        padding: 18,
-        marginBottom: 24,
-      }}
-    >
-      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Create a project</div>
-      <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <input
-          placeholder="Project name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-          style={inputStyle}
-        />
-        <input
-          placeholder="Base URL (optional)"
-          value={baseUrl}
-          onChange={(e) => setBaseUrl(e.target.value)}
-          style={inputStyle}
-        />
-        <button type="submit" style={buttonStyle}>Create project</button>
-        {status.kind === "created" && (
-          <div
-            style={{
-              fontFamily: "var(--font-mono)",
-              fontSize: 13,
-              color: "var(--fg2)",
-              wordBreak: "break-all",
-            }}
-          >
-            DSN: {status.dsn}
-          </div>
-        )}
-        {status.kind === "error" && (
-          <span style={{ color: "var(--red)", fontSize: 14 }}>{status.message}</span>
-        )}
-      </form>
-    </div>
-  );
-}
-
-type ConnectStatus = { kind: "idle" } | { kind: "connected" } | { kind: "disconnected" } | {
-  kind: "error";
-  message: string;
-};
-
-// contracts/internal-api.md deliberately has no endpoint to browse/select repos or read back the
-// current connection (non-goal) — FlightDeck records the result of GitHub's own App installation
-// flow, it doesn't build a repo picker. In a real deployment `installationId`/`owner`/`repo` come
-// from that installation flow's callback; this form accepts them directly as this module's minimal
-// stand-in for wiring up that redirect.
-function GitHubConnect({ project }: { project: Project | null }) {
-  const [installationId, setInstallationId] = useState("");
-  const [owner, setOwner] = useState("");
-  const [repo, setRepo] = useState("");
-  const [status, setStatus] = useState<ConnectStatus>({ kind: "idle" });
-
-  const connect = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!project) return;
-
-    const res = await fetch(`/api/internal/v1/projects/${project.id}/github/connect`, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ installationId, owner, repo }),
-    });
-    if (res.ok) {
-      setStatus({ kind: "connected" });
-      return;
-    }
-    // issue #98 — the backend now runs real GitHub API validation and returns a specific reason
-    // (invalid installation ID, or one that doesn't cover this owner/repo) as the response body;
-    // surface that instead of a generic "Request failed." so a bad submission is actually visible.
-    const message = (await res.text()).trim();
-    setStatus({ kind: "error", message: message || "Request failed." });
-  };
-
-  const disconnect = async () => {
-    if (!project) return;
-    const res = await fetch(`/api/internal/v1/projects/${project.id}/github`, {
-      method: "DELETE",
-      credentials: "same-origin",
-    });
-    setStatus(res.ok ? { kind: "disconnected" } : { kind: "error", message: "Request failed." });
-  };
-
-  return (
-    <div
-      style={{
-        border: "1px solid var(--line)",
-        background: "var(--panel)",
-        maxWidth: 480,
-        padding: 18,
-        marginTop: 20,
-      }}
-    >
-      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>Connect GitHub</div>
-      <form onSubmit={connect} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <input
-          placeholder="Installation ID"
-          value={installationId}
-          onChange={(e) => setInstallationId(e.target.value)}
-          required
-          style={inputStyle}
-        />
-        <input
-          placeholder="Owner (e.g. iumalabs)"
-          value={owner}
-          onChange={(e) => setOwner(e.target.value)}
-          required
-          style={inputStyle}
-        />
-        <input
-          placeholder="Repo (e.g. flightdeck)"
-          value={repo}
-          onChange={(e) => setRepo(e.target.value)}
-          required
-          style={inputStyle}
-        />
-        <div style={{ display: "flex", gap: 8 }}>
-          <button type="submit" disabled={!project} style={buttonStyle}>
-            Connect
-          </button>
-          <button
-            type="button"
-            onClick={disconnect}
-            disabled={!project}
-            style={secondaryButtonStyle}
-          >
-            Disconnect
-          </button>
-        </div>
-        {status.kind === "connected" && (
-          <span style={{ color: "var(--accent-text)", fontSize: 14 }}>Repository connected.</span>
-        )}
-        {status.kind === "disconnected" && (
-          <span style={{ color: "var(--fg2)", fontSize: 14 }}>Repository disconnected.</span>
-        )}
-        {status.kind === "error" && (
-          <span style={{ color: "var(--red)", fontSize: 14 }}>{status.message}</span>
-        )}
-      </form>
-    </div>
-  );
-}
-
-type ExportStatus = { kind: "idle" } | { kind: "provisioned"; credential: ExportCredential } | {
-  kind: "revoked";
-} | { kind: "error" };
-
-interface ExportCredential {
-  accessKeyId: string;
-  secretAccessKey: string;
-  endpoint: string;
-  bucket: string;
-}
-
-// contracts/logs-internal-api.md (specs/004-structured-logs) — the secret is shown ONCE, at
-// provisioning time, and never retrievable again (data-model.md's Export Credential section).
-function LogExport({ project }: { project: Project | null }) {
-  const [status, setStatus] = useState<ExportStatus>({ kind: "idle" });
-
-  const provision = async () => {
-    if (!project) return;
-    const res = await fetch(`/api/internal/v1/projects/${project.id}/log-export/credential`, {
-      method: "POST",
-      credentials: "same-origin",
-    });
-    if (res.ok) {
-      setStatus({ kind: "provisioned", credential: await res.json() as ExportCredential });
-    } else {
-      setStatus({ kind: "error" });
-    }
-  };
-
-  const revoke = async () => {
-    if (!project) return;
-    const res = await fetch(`/api/internal/v1/projects/${project.id}/log-export/credential`, {
-      method: "DELETE",
-      credentials: "same-origin",
-    });
-    setStatus(res.ok ? { kind: "revoked" } : { kind: "error" });
-  };
-
-  return (
-    <div
-      style={{
-        border: "1px solid var(--line)",
-        background: "var(--panel)",
-        maxWidth: 480,
-        padding: 18,
-        marginTop: 20,
-      }}
-    >
-      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>
-        S3-compatible log export
-      </div>
-      <p style={{ fontSize: 14, color: "var(--fg3)", marginBottom: 12 }}>
-        Provision revocable, project-scoped credentials for a standard S3-compatible client — the
-        secret is shown once, here, and never retrievable again.
-      </p>
-      <div style={{ display: "flex", gap: 8 }}>
-        <button type="button" onClick={provision} disabled={!project} style={buttonStyle}>
-          Generate credentials
-        </button>
-        <button type="button" onClick={revoke} disabled={!project} style={secondaryButtonStyle}>
-          Revoke
-        </button>
-      </div>
-      {status.kind === "provisioned" && (
-        <div
-          style={{
-            marginTop: 12,
-            fontFamily: "var(--font-mono)",
-            fontSize: 13,
-            color: "var(--fg2)",
-            wordBreak: "break-all",
-          }}
-        >
-          <div>Access Key ID: {status.credential.accessKeyId}</div>
-          <div>Secret Access Key: {status.credential.secretAccessKey}</div>
-          <div>Endpoint: {status.credential.endpoint}</div>
-          <div>Bucket: {status.credential.bucket}</div>
-        </div>
-      )}
-      {status.kind === "revoked" && (
-        <span style={{ color: "var(--fg2)", fontSize: 14 }}>Export access revoked.</span>
-      )}
-      {status.kind === "error" && (
-        <span style={{ color: "var(--red)", fontSize: 14 }}>Request failed.</span>
-      )}
-    </div>
-  );
-}
-
-type TokenStatus = { kind: "idle" } | { kind: "generated"; token: string } | { kind: "revoked" } | {
-  kind: "error";
-};
-
-// contracts/releases-internal-api.md (specs/005-releases) — the raw token is shown ONCE, at
-// generation time, and never retrievable again (data-model.md's API Token section), matching
-// standard API-credential UX.
-function ApiTokenSection({ project }: { project: Project | null }) {
-  const [tokenId, setTokenId] = useState("");
-  const [status, setStatus] = useState<TokenStatus>({ kind: "idle" });
-
-  const generate = async () => {
-    if (!project) return;
-    const res = await fetch(`/api/internal/v1/projects/${project.id}/api-tokens`, {
-      method: "POST",
-      credentials: "same-origin",
-    });
-    if (res.ok) {
-      const body = await res.json() as { id: string; token: string };
-      setTokenId(body.id);
-      setStatus({ kind: "generated", token: body.token });
-    } else {
-      setStatus({ kind: "error" });
-    }
-  };
-
-  const revoke = async () => {
-    if (!project || !tokenId) return;
-    const res = await fetch(`/api/internal/v1/projects/${project.id}/api-tokens/${tokenId}`, {
-      method: "DELETE",
-      credentials: "same-origin",
-    });
-    setStatus(res.ok ? { kind: "revoked" } : { kind: "error" });
-  };
-
-  return (
-    <div
-      style={{
-        border: "1px solid var(--line)",
-        background: "var(--panel)",
-        maxWidth: 480,
-        padding: 18,
-        marginTop: 20,
-      }}
-    >
-      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 12 }}>
-        sentry-cli API token
-      </div>
-      <p style={{ fontSize: 14, color: "var(--fg3)", marginBottom: 12 }}>
-        Point a real, unmodified <code>sentry-cli</code> at this project via{" "}
-        <code>SENTRY_URL</code>/<code>SENTRY_AUTH_TOKEN</code>{" "}
-        — the secret is shown once, here, and never retrievable again.
-      </p>
-      <div style={{ display: "flex", gap: 8 }}>
-        <button type="button" onClick={generate} disabled={!project} style={buttonStyle}>
-          Generate token
-        </button>
-        <button
-          type="button"
-          onClick={revoke}
-          disabled={!project || !tokenId}
-          style={secondaryButtonStyle}
-        >
-          Revoke
-        </button>
-      </div>
-      {status.kind === "generated" && (
-        <div
-          style={{
-            marginTop: 12,
-            fontFamily: "var(--font-mono)",
-            fontSize: 13,
-            color: "var(--fg2)",
-            wordBreak: "break-all",
-          }}
-        >
-          {status.token}
-        </div>
-      )}
-      {status.kind === "revoked" && (
-        <span style={{ color: "var(--fg2)", fontSize: 14 }}>Token revoked.</span>
-      )}
-      {status.kind === "error" && (
-        <span style={{ color: "var(--red)", fontSize: 14 }}>Request failed.</span>
-      )}
-    </div>
-  );
-}
-
-const inputStyle: React.CSSProperties = {
-  fontSize: 15,
-  padding: "6px 10px",
-  background: "var(--code-bg)",
-  border: "1px solid var(--line2)",
-  borderRadius: 4,
-  color: "var(--fg)",
-};
-
-const buttonStyle: React.CSSProperties = {
-  fontSize: 15,
-  padding: "6px 10px",
-  background: "var(--accent)",
-  color: "var(--accent-fg)",
-  border: "none",
-  borderRadius: 4,
-  cursor: "pointer",
-  fontWeight: 600,
-};
-
-const secondaryButtonStyle: React.CSSProperties = {
-  fontSize: 15,
-  padding: "6px 10px",
-  background: "transparent",
-  color: "var(--fg2)",
-  border: "1px solid var(--line2)",
-  borderRadius: 4,
-  cursor: "pointer",
-};
 
 export interface SettingsScreenProps {
   session: Session;
@@ -532,55 +27,364 @@ export interface SettingsScreenProps {
 export function SettingsScreen({ session, project, onProjectCreated }: SettingsScreenProps) {
   return (
     <div>
-      <h1
-        style={{
-          fontFamily: "var(--font-display)",
-          fontSize: 28,
-          fontWeight: 600,
-          margin: "0 0 20px",
-        }}
-      >
-        Settings
-      </h1>
-      <div
-        style={{
-          border: "1px solid var(--line)",
-          background: "var(--panel)",
-          maxWidth: 480,
-          marginBottom: 24,
-        }}
-      >
-        {[
-          ["Email", session.email],
-          ["Role", session.role],
-          ["Identifier", session.sub],
-        ].map(([label, value]) => (
-          <div
-            key={label}
-            style={{
-              display: "flex",
-              gap: 18,
-              padding: "12px 18px",
-              borderBottom: "1px solid var(--line2)",
-            }}
-          >
-            <span style={{ width: 110, flex: "none", fontSize: 15, color: "var(--fg3)" }}>
-              {label}
-            </span>
-            <span style={{ fontSize: 15, fontFamily: "var(--font-mono)" }}>{value}</span>
-          </div>
-        ))}
-      </div>
-
-      <CreateProjectForm onCreated={onProjectCreated} />
-      <SourceMapUpload project={project} />
-      <GitHubConnect project={project} />
-      <LogExport project={project} />
-      <ApiTokenSection project={project} />
-
-      <p style={{ fontSize: 15, color: "var(--fg3)", marginTop: 16, maxWidth: 480 }}>
-        Member management, project settings and billing are not part of this workspace yet.
-      </p>
+      <PageHeader title="Settings" />
+      <Section title="Your account">
+        <div className="fd-card fd-card-pad fd-form">
+          <Facts
+            facts={[["Email", session.email], ["Role", session.role], ["Identifier", session.sub]]}
+          />
+        </div>
+      </Section>
+      <CreateProject onCreated={onProjectCreated} />
+      {project && (
+        // Secrets and results shown for one project must not stay on screen for the next.
+        <div key={project.id}>
+          <header style={{ margin: "48px 0 24px" }}>
+            <h2 className="fd-h1" style={{ fontSize: 22 }}>{project.name}</h2>
+            <p className="fd-sub">Settings below apply to this project only.</p>
+          </header>
+          <SourceMaps projectId={project.id} />
+          <GitHub projectId={project.id} />
+          <ApiToken projectId={project.id} />
+          <LogExport projectId={project.id} />
+        </div>
+      )}
     </div>
+  );
+}
+
+function CreateProject({ onCreated }: { onCreated: (project: Project) => void }) {
+  const { busy, notice, run } = useAction();
+  const [name, setName] = useState("");
+  const [baseUrl, setBaseUrl] = useState("");
+  const [created, setCreated] = useState<Project | null>(null);
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const address = baseUrl.trim();
+    const res = await run({
+      method: "POST",
+      path: "/projects",
+      body: { name: name.trim(), ...(address ? { baseUrl: address } : {}) },
+    }, { failure: "Couldn't create the project. Check the name and address, then try again." });
+    if (!res) return;
+    const project = await res.json() as Project;
+    setCreated(project);
+    setName("");
+    setBaseUrl("");
+    onCreated(project);
+  };
+
+  return (
+    <Section title="Create a project">
+      <form onSubmit={submit} className="fd-card fd-card-pad fd-form">
+        <div className="fd-fields">
+          <Field label="Project name">
+            <input
+              className="fd-input"
+              required
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </Field>
+          <Field label="Base URL (optional)" hint="Adds uptime checks for this address.">
+            <input
+              className="fd-input"
+              placeholder="https://example.com"
+              value={baseUrl}
+              onChange={(event) => setBaseUrl(event.target.value)}
+            />
+          </Field>
+        </div>
+        <div>
+          <Button type="submit" variant="primary" disabled={busy}>Create project</Button>
+          <ActionNotice notice={notice} />
+        </div>
+        {created && (
+          <div role="status">
+            <p style={{ margin: "0 0 10px" }}>
+              Project created and selected. Use this DSN in its SDK:
+            </p>
+            <CopyBlock code={created.dsn} label="DSN" />
+          </div>
+        )}
+      </form>
+    </Section>
+  );
+}
+
+function SourceMaps({ projectId }: { projectId: string }) {
+  const { busy, notice, run } = useAction();
+  const [release, setRelease] = useState("");
+  const [minifiedPath, setMinifiedPath] = useState("");
+  const [uploadId, setUploadId] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const path = `/projects/${projectId}/source-maps`;
+
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const file = fileRef.current?.files?.[0];
+    if (!file) return;
+    const body = new FormData();
+    body.set("release", release.trim());
+    body.set("minifiedPathPattern", minifiedPath.trim());
+    body.set("file", file);
+    const res = await run({ method: "POST", path, body }, {
+      success: "Uploaded.",
+      failure: (status) =>
+        status === 413 ? "The file is too large." : "Couldn't upload the source map. Try again.",
+    });
+    if (!res) return;
+    setUploadId((await res.json() as { id: string }).id);
+    setRelease("");
+    setMinifiedPath("");
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
+  const undo = async () => {
+    const removed = await run({ method: "DELETE", path: `${path}/${uploadId}` }, {
+      success: "Source map deleted.",
+      failure: "Couldn't delete the source map. Try again.",
+    });
+    if (removed) setUploadId(null);
+  };
+
+  return (
+    <Section title="Upload a source map">
+      <form onSubmit={submit} className="fd-card fd-card-pad fd-form">
+        <div className="fd-muted">
+          Shows original code in stack traces. For builds in CI, upload with sentry-cli instead.
+        </div>
+        <div className="fd-fields">
+          <Field label="Release">
+            <input
+              className="fd-input"
+              required
+              placeholder="1.4.2"
+              value={release}
+              onChange={(event) => setRelease(event.target.value)}
+            />
+          </Field>
+          <Field label="Path of the minified file">
+            <input
+              className="fd-input"
+              required
+              placeholder="app.min.js"
+              value={minifiedPath}
+              onChange={(event) => setMinifiedPath(event.target.value)}
+            />
+          </Field>
+        </div>
+        <Field label="Source map file">
+          <input ref={fileRef} type="file" accept=".map,application/json" required />
+        </Field>
+        <div>
+          <div className="fd-actions">
+            <Button type="submit" variant="primary" disabled={busy}>Upload</Button>
+            {uploadId && <Button disabled={busy} onClick={undo}>Delete this upload</Button>}
+          </div>
+          <ActionNotice notice={notice} />
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+// The API records the result of GitHub's own installation flow and does not report the current
+// connection, so both actions are always offered.
+function GitHub({ projectId }: { projectId: string }) {
+  const { busy, notice, run } = useAction();
+  const [installationId, setInstallationId] = useState("");
+  const [owner, setOwner] = useState("");
+  const [repo, setRepo] = useState("");
+
+  const connect = async (event: React.FormEvent) => {
+    event.preventDefault();
+    await run({
+      method: "POST",
+      path: `/projects/${projectId}/github/connect`,
+      body: { installationId: installationId.trim(), owner: owner.trim(), repo: repo.trim() },
+    }, {
+      success: "Repository connected.",
+      // The server checks the values with GitHub and explains what is wrong (issue #98).
+      failure: (_status, text) => text || "Couldn't connect the repository. Try again.",
+    });
+  };
+
+  const disconnect = () =>
+    run({ method: "DELETE", path: `/projects/${projectId}/github` }, {
+      success: "Repository disconnected.",
+      failure: "Couldn't disconnect the repository. Try again.",
+    });
+
+  return (
+    <Section title="GitHub">
+      <form onSubmit={connect} className="fd-card fd-card-pad fd-form">
+        <div className="fd-muted">Names the commit that likely caused an issue.</div>
+        <div className="fd-fields">
+          <Field label="Installation ID">
+            <input
+              className="fd-input"
+              required
+              inputMode="numeric"
+              value={installationId}
+              onChange={(event) => setInstallationId(event.target.value)}
+            />
+          </Field>
+          <Field label="Owner">
+            <input
+              className="fd-input"
+              required
+              placeholder="iumalabs"
+              value={owner}
+              onChange={(event) => setOwner(event.target.value)}
+            />
+          </Field>
+          <Field label="Repository">
+            <input
+              className="fd-input"
+              required
+              placeholder="flightdeck"
+              value={repo}
+              onChange={(event) => setRepo(event.target.value)}
+            />
+          </Field>
+        </div>
+        <div>
+          <div className="fd-actions">
+            <Button type="submit" variant="primary" disabled={busy}>Connect repository</Button>
+            <ConfirmButton
+              label="Disconnect repository"
+              confirmLabel="Confirm disconnect"
+              disabled={busy}
+              onConfirm={disconnect}
+            />
+          </div>
+          <ActionNotice notice={notice} />
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+function ApiToken({ projectId }: { projectId: string }) {
+  const { busy, notice, run } = useAction();
+  const [token, setToken] = useState<{ id: string; token: string } | null>(null);
+  const path = `/projects/${projectId}/api-tokens`;
+
+  const generate = async () => {
+    const res = await run({ method: "POST", path }, {
+      failure: "Couldn't create a token. Try again.",
+    });
+    if (res) setToken(await res.json());
+  };
+
+  const revoke = async () => {
+    const revoked = await run({ method: "DELETE", path: `${path}/${token?.id}` }, {
+      success: "Token revoked.",
+      failure: "Couldn't revoke the token. Try again.",
+    });
+    if (revoked) setToken(null);
+  };
+
+  return (
+    <Section title="sentry-cli token">
+      <div className="fd-card fd-card-pad fd-form">
+        <div className="fd-muted">
+          Lets sentry-cli create releases and upload source maps. Pass it as{" "}
+          <code className="fd-mono">SENTRY_AUTH_TOKEN</code>, with{" "}
+          <code className="fd-mono">SENTRY_URL</code> set to this site.
+        </div>
+        {token && (
+          <div role="status">
+            <p style={{ margin: "0 0 10px" }}>
+              Copy the token now: it is shown only once, and can be revoked only until you leave
+              this page.
+            </p>
+            <CopyBlock code={token.token} label="API token" />
+          </div>
+        )}
+        <div>
+          <div className="fd-actions">
+            <Button variant="primary" disabled={busy} onClick={generate}>Generate token</Button>
+            {token && (
+              <ConfirmButton
+                label="Revoke this token"
+                confirmLabel="Confirm revoke"
+                disabled={busy}
+                onConfirm={revoke}
+              />
+            )}
+          </div>
+          <ActionNotice notice={notice} />
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+interface ExportCredential {
+  accessKeyId: string;
+  secretAccessKey: string;
+  endpoint: string;
+  bucket: string;
+}
+
+function LogExport({ projectId }: { projectId: string }) {
+  const { busy, notice, run } = useAction();
+  const [credential, setCredential] = useState<ExportCredential | null>(null);
+  const path = `/projects/${projectId}/log-export/credential`;
+
+  const generate = async () => {
+    const res = await run({ method: "POST", path }, {
+      failure: "Couldn't create credentials. Try again.",
+    });
+    if (res) setCredential(await res.json());
+  };
+
+  const revoke = async () => {
+    const revoked = await run({ method: "DELETE", path }, {
+      success: "Export access revoked.",
+      failure: "Couldn't revoke access. Try again.",
+    });
+    if (revoked) setCredential(null);
+  };
+
+  return (
+    <Section title="Log export">
+      <div className="fd-card fd-card-pad fd-form">
+        <div className="fd-muted">
+          Gives an S3-compatible client access to this project's stored logs.
+        </div>
+        {credential && (
+          <div role="status">
+            <p style={{ margin: "0 0 10px" }}>Copy these now: the secret is shown only once.</p>
+            <CopyBlock
+              label="Export credentials"
+              code={[
+                `Access key ID: ${credential.accessKeyId}`,
+                `Secret access key: ${credential.secretAccessKey}`,
+                `Endpoint: ${credential.endpoint}`,
+                `Bucket: ${credential.bucket}`,
+              ].join("\n")}
+            />
+          </div>
+        )}
+        <div>
+          <div className="fd-actions">
+            <Button variant="primary" disabled={busy} onClick={generate}>
+              Generate credentials
+            </Button>
+            <ConfirmButton
+              label="Revoke access"
+              confirmLabel="Confirm revoke"
+              disabled={busy}
+              onConfirm={revoke}
+            />
+          </div>
+          <ActionNotice notice={notice} />
+        </div>
+      </div>
+    </Section>
   );
 }

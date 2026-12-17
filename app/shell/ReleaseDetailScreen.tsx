@@ -1,231 +1,139 @@
-import { useEffect, useState } from "react";
-
-interface EnvironmentFigures {
-  environment: string;
-  adoptionPercent: number;
-  crashFreeSessionRate: number | null;
-  crashFreeUserRate: number | null;
-}
-
-interface Commit {
-  sha: string;
-  message: string | null;
-  author: string | null;
-}
-
-interface Deploy {
-  environment: string;
-  deployedAt: string;
-}
-
-interface RegressedIssue {
-  issueId: string;
-  title: string;
-}
+import { useApi, withProject } from "../lib/use-api.ts";
+import { Link } from "../lib/navigation.tsx";
+import { formatPercent } from "../lib/format.ts";
+import { PageHeader, Section, TimeAgo } from "../ui/ui.tsx";
+import { DetailPage } from "./DetailPage.tsx";
+import { pathFor } from "./paths.ts";
 
 interface ReleaseDetail {
   id: string;
   version: string;
   dateReleased: string | null;
-  environments: EnvironmentFigures[];
-  commits: Commit[];
-  deploys: Deploy[];
-  regressedIssues: RegressedIssue[];
-}
-
-function formatPercent(value: number | null): string {
-  return value === null ? "—" : `${value.toFixed(1)}%`;
-}
-
-export interface ReleaseDetailScreenProps {
-  releaseId: string;
-  projectId: string | null;
-  onBack: () => void;
-  onSelectIssue: (id: string) => void;
+  environments: {
+    environment: string;
+    adoptionPercent: number;
+    crashFreeSessionRate: number | null;
+    crashFreeUserRate: number | null;
+  }[];
+  commits: { sha: string; message: string | null; author: string | null }[];
+  deploys: { environment: string; deployedAt: string }[];
+  regressedIssues: { issueId: string; title: string }[];
 }
 
 export function ReleaseDetailScreen(
-  { releaseId, projectId, onBack, onSelectIssue }: ReleaseDetailScreenProps,
+  { releaseId, projectId }: { releaseId: string; projectId: string | null },
 ) {
-  const [loading, setLoading] = useState(true);
-  const [release, setRelease] = useState<ReleaseDetail | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const params = projectId ? `?project=${projectId}` : "";
-    fetch(`/api/internal/v1/releases/${releaseId}${params}`, { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() as Promise<ReleaseDetail> : null))
-      .then((data) => {
-        if (!cancelled) setRelease(data);
-      })
-      .catch(() => {
-        if (!cancelled) setRelease(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [releaseId, projectId]);
-
-  if (loading) return null;
-
-  if (!release) {
-    return (
-      <div>
-        <span
-          onClick={onBack}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onBack();
-            }
-          }}
-          role="button"
-          tabIndex={0}
-          style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
-        >
-          ← Back to Releases
-        </span>
-        <p style={{ color: "var(--fg2)", marginTop: 16 }}>Release not found.</p>
-      </div>
-    );
-  }
-
+  const request = useApi<ReleaseDetail>(
+    withProject(`/releases/${encodeURIComponent(releaseId)}`, projectId),
+  );
   return (
-    <div>
-      <span
-        onClick={onBack}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onBack();
-          }
-        }}
-        role="button"
-        tabIndex={0}
-        style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
-      >
-        ← Back to Releases
-      </span>
-      <h1
-        style={{
-          fontFamily: "var(--font-display)",
-          fontSize: 28,
-          fontWeight: 600,
-          margin: "12px 0 4px",
-        }}
-      >
-        {release.version}
-      </h1>
-      <div style={{ fontSize: 14, color: "var(--fg3)", marginBottom: 20 }}>
-        {release.dateReleased ? `Released ${release.dateReleased}` : "Not finalized"}
-      </div>
+    <DetailPage screen="releases" back="Releases" what="release" request={request}>
+      {(release) => <ReleaseBody release={release} />}
+    </DetailPage>
+  );
+}
 
-      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>Health by environment</div>
-      {release.environments.length === 0
-        ? (
-          <p style={{ color: "var(--fg2)", fontSize: 15, marginBottom: 20 }}>
-            No session data yet.
-          </p>
-        )
-        : (
-          <div
-            style={{
-              border: "1px solid var(--line)",
-              background: "var(--panel)",
-              marginBottom: 24,
-            }}
-          >
-            {release.environments.map((env) => (
-              <div
-                key={env.environment}
-                style={{
-                  display: "flex",
-                  gap: 16,
-                  padding: "10px 16px",
-                  borderBottom: "1px solid var(--line2)",
-                  fontSize: 14,
-                }}
-              >
-                <span style={{ flex: 1, fontFamily: "var(--font-mono)" }}>{env.environment}</span>
-                <span>Adoption: {formatPercent(env.adoptionPercent)}</span>
-                <span>Crash-free sessions: {formatPercent(env.crashFreeSessionRate)}</span>
-                <span>Crash-free users: {formatPercent(env.crashFreeUserRate)}</span>
-              </div>
-            ))}
-          </div>
-        )}
+function ReleaseBody({ release }: { release: ReleaseDetail }) {
+  return (
+    <>
+      <PageHeader
+        title={release.version}
+        subtitle={release.dateReleased
+          ? (
+            <>
+              Released <TimeAgo value={release.dateReleased} />
+            </>
+          )
+          : "Not finalized"}
+      />
 
       {release.regressedIssues.length > 0 && (
-        <div style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>
-            Regressed in this release
-          </div>
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
+        <Section title="Regressed in this release">
+          <ul className="fd-card fd-list">
             {release.regressedIssues.map((issue) => (
-              <div
-                key={issue.issueId}
-                onClick={() => onSelectIssue(issue.issueId)}
-                style={{
-                  padding: "10px 16px",
-                  borderBottom: "1px solid var(--line2)",
-                  cursor: "pointer",
-                  fontFamily: "var(--font-mono)",
-                  fontSize: 15,
-                }}
-              >
-                {issue.title}
-              </div>
+              <li key={issue.issueId} className="fd-row">
+                <Link
+                  href={pathFor("issues", issue.issueId)}
+                  className="fd-list-link"
+                  style={{ fontWeight: 600, overflowWrap: "anywhere" }}
+                >
+                  {issue.title}
+                </Link>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </Section>
       )}
 
+      <Section title="Health by environment">
+        {release.environments.length === 0
+          ? (
+            <p className="fd-muted">
+              No session data yet. It comes from SDKs with session tracking on.
+            </p>
+          )
+          : (
+            <div className="fd-card fd-table-card">
+              <table className="fd-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Environment</th>
+                    <th scope="col" className="fd-num">Adoption</th>
+                    <th scope="col" className="fd-num">Crash-free sessions</th>
+                    <th scope="col" className="fd-num">Crash-free users</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {release.environments.map((env) => (
+                    <tr key={env.environment}>
+                      <td>{env.environment}</td>
+                      <td className="fd-num" data-label="Adoption">
+                        {formatPercent(env.adoptionPercent)}
+                      </td>
+                      <td className="fd-num" data-label="Crash-free sessions">
+                        {formatPercent(env.crashFreeSessionRate)}
+                      </td>
+                      <td className="fd-num" data-label="Crash-free users">
+                        {formatPercent(env.crashFreeUserRate)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+      </Section>
+
       {release.commits.length > 0 && (
-        <div style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>Commits</div>
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
+        <Section title="Commits">
+          <ul className="fd-card fd-list">
             {release.commits.map((commit) => (
-              <div
-                key={commit.sha}
-                style={{
-                  padding: "10px 16px",
-                  borderBottom: "1px solid var(--line2)",
-                  fontSize: 14,
-                }}
-              >
-                <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg3)" }}>
-                  {commit.sha.slice(0, 7)}
-                </span>{" "}
-                {commit.message} — {commit.author}
-              </div>
+              <li key={commit.sha} className="fd-row fd-list-item">
+                <div style={{ overflowWrap: "anywhere" }}>{commit.message ?? "No message"}</div>
+                <div className="fd-muted">
+                  <span className="fd-mono">{commit.sha.slice(0, 7)}</span>
+                  {commit.author && ` by ${commit.author}`}
+                </div>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </Section>
       )}
 
       {release.deploys.length > 0 && (
-        <div>
-          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>Deploys</div>
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
+        <Section title="Deploys">
+          <ul className="fd-card fd-list">
             {release.deploys.map((deploy, i) => (
-              <div
-                key={i}
-                style={{
-                  padding: "10px 16px",
-                  borderBottom: "1px solid var(--line2)",
-                  fontSize: 14,
-                }}
-              >
-                {deploy.environment} — {deploy.deployedAt}
-              </div>
+              <li key={i} className="fd-row fd-list-item">
+                {deploy.environment}{" "}
+                <span className="fd-muted">
+                  <TimeAgo value={deploy.deployedAt} />
+                </span>
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </Section>
       )}
-    </div>
+    </>
   );
 }

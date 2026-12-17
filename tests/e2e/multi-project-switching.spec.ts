@@ -19,11 +19,11 @@ test("creating a project via Settings surfaces its DSN, and switching to it show
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 
   const projectName = `e2e-switch-${crypto.randomUUID().slice(0, 8)}`;
-  await page.getByPlaceholder("Project name").fill(projectName);
+  await page.getByLabel("Project name").fill(projectName);
   await page.getByRole("button", { name: "Create project" }).click();
 
   // spec User Story 3 — the DSN renders inline, no separate navigation.
-  await expect(page.getByText(/^DSN: https:\/\//)).toBeVisible();
+  await expect(page.getByLabel("DSN", { exact: true })).toContainText("https://");
 
   // spec FR-009 — the sidebar chip is a real switcher now that there's something to switch to
   // (this environment already has other, earlier-created non-demo projects from contract-test

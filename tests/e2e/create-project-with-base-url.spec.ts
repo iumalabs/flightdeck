@@ -36,12 +36,12 @@ test("filling in Base URL when creating a project seeds default uptime checks vi
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
 
     const projectName = `e2e-baseurl-${crypto.randomUUID().slice(0, 8)}`;
-    await expect(page.getByPlaceholder("Base URL (optional)")).toBeVisible();
-    await page.getByPlaceholder("Project name").fill(projectName);
-    await page.getByPlaceholder("Base URL (optional)").fill(baseUrl);
+    await expect(page.getByLabel("Base URL (optional)")).toBeVisible();
+    await page.getByLabel("Project name").fill(projectName);
+    await page.getByLabel("Base URL (optional)").fill(baseUrl);
     await page.getByRole("button", { name: "Create project" }).click();
 
-    await expect(page.getByText(/^DSN: https:\/\//)).toBeVisible();
+    await expect(page.getByLabel("DSN", { exact: true })).toContainText("https://");
 
     // This environment already has other, earlier-created non-demo projects from other suites'
     // runs against the same local D1 (same caveat multi-project-switching.spec.ts documents), so

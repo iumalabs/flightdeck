@@ -1,23 +1,14 @@
 import { useState } from "react";
-import type { ReactNode } from "react";
 import { useApi, withProject } from "../lib/use-api.ts";
-import { Link } from "../lib/navigation.tsx";
 import { formatCount, formatTime } from "../lib/format.ts";
-import {
-  Badge,
-  Button,
-  Empty,
-  LevelBadge,
-  LoadError,
-  Loading,
-  Section,
-  TimeAgo,
-} from "../ui/ui.tsx";
+import { Badge, Button, Facts, LevelBadge, Section, TimeAgo } from "../ui/ui.tsx";
+import type { Fact } from "../ui/ui.tsx";
 import { Trend } from "../ui/Trend.tsx";
 import type { TrendPoint } from "../ui/Trend.tsx";
 import { formatValue, StackTrace } from "./StackTrace.tsx";
 import type { StackFrame } from "./StackTrace.tsx";
-import { pathFor } from "./paths.ts";
+import { DetailPage } from "./DetailPage.tsx";
+import { TraceButton } from "./TraceButton.tsx";
 
 interface Breadcrumb {
   timestamp?: string | number;
@@ -57,23 +48,6 @@ interface IssueDetail {
     contactEmail: string | null;
     receivedAt: string;
   }[];
-}
-
-type Fact = [label: string, value: ReactNode];
-
-function Facts({ facts }: { facts: Fact[] }) {
-  return (
-    <dl className="fd-facts">
-      {facts.filter(([, value]) => value !== null && value !== undefined && value !== "").map((
-        [label, value],
-      ) => (
-        <div key={label} style={{ display: "contents" }}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
 }
 
 function Breadcrumbs({ crumbs }: { crumbs: Breadcrumb[] }) {
@@ -133,32 +107,30 @@ export function IssueDetailScreen({ issueId, projectId, onViewTrace }: IssueDeta
     }
   };
 
-  const viewTrace = async (traceId: string) => {
-    setMessage(null);
-    if (!await onViewTrace(traceId)) setMessage("This trace isn't stored, so it can't be opened.");
-  };
+  return (
+    <DetailPage screen="issues" back="Issues" what="issue" request={request}>
+      {(issue) => (
+        <IssueBody
+          issue={issue}
+          busy={busy}
+          message={message}
+          onAction={run}
+          onViewTrace={onViewTrace}
+        />
+      )}
+    </DetailPage>
+  );
+}
 
-  const back = <Link href={pathFor("issues")} className="fd-back">← Back to Issues</Link>;
-  const issue = request.data;
-
-  if (!issue) {
-    return (
-      <div>
-        {back}
-        {request.loading ? <Loading /> : request.error?.status === 404
-          ? (
-            <Empty
-              title="Issue not found"
-              body="It may belong to another project. Switch projects in the menu and open it again."
-            />
-          )
-          : request.error && (
-            <LoadError what="this issue" error={request.error} onRetry={request.reload} />
-          )}
-      </div>
-    );
-  }
-
+function IssueBody(
+  { issue, busy, message, onAction, onViewTrace }: {
+    issue: IssueDetail;
+    busy: boolean;
+    message: string | null;
+    onAction: (action: Action) => void;
+    onViewTrace: (traceId: string) => Promise<boolean>;
+  },
+) {
   const event = issue.latestEvent;
   const frames = event?.stacktrace?.frames ?? [];
   const crumbs = event?.breadcrumbs ?? [];
@@ -173,8 +145,7 @@ export function IssueDetailScreen({ issueId, projectId, onViewTrace }: IssueDeta
     : [];
 
   return (
-    <div>
-      {back}
+    <>
       <header style={{ marginBottom: 28 }}>
         <h1 className="fd-h1">{issue.title}</h1>
         {issue.culprit && (
@@ -190,18 +161,18 @@ export function IssueDetailScreen({ issueId, projectId, onViewTrace }: IssueDeta
           }}
         >
           {issue.status === "resolved"
-            ? <Button disabled={busy} onClick={() => run("unresolve")}>Reopen</Button>
+            ? <Button disabled={busy} onClick={() => onAction("unresolve")}>Reopen</Button>
             : (
               <>
-                <Button variant="primary" disabled={busy} onClick={() => run("resolve")}>
+                <Button variant="primary" disabled={busy} onClick={() => onAction("resolve")}>
                   Resolve
                 </Button>
-                <Button disabled={busy} onClick={() => run("resolve-next")}>
+                <Button disabled={busy} onClick={() => onAction("resolve-next")}>
                   Resolve in next release
                 </Button>
               </>
             )}
-          {issue.traceId && <Button onClick={() => viewTrace(issue.traceId!)}>View trace →</Button>}
+          {issue.traceId && <TraceButton traceId={issue.traceId} onViewTrace={onViewTrace} />}
           <LevelBadge level={issue.level} />
           {issue.status === "resolved" && <Badge tone="success">Resolved</Badge>}
           {issue.regressed && <Badge tone="danger">Regressed</Badge>}
@@ -322,6 +293,6 @@ export function IssueDetailScreen({ issueId, projectId, onViewTrace }: IssueDeta
           )}
         </aside>
       </div>
-    </div>
+    </>
   );
 }

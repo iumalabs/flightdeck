@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { EmptyState } from "../components/EmptyState.tsx";
+import { useState } from "react";
+import { useApi, withProject } from "../lib/use-api.ts";
+import { useStoredState } from "../lib/use-stored-state.ts";
+import { Link } from "../lib/navigation.tsx";
+import { formatCount, formatDuration, plural } from "../lib/format.ts";
+import { Button, Empty, LoadError, Loading, PageHeader } from "../ui/ui.tsx";
+import { pathFor } from "./paths.ts";
 
 interface Operation {
   name: string;
@@ -10,212 +15,130 @@ interface Operation {
   latestTransactionId: string;
 }
 
-export interface TracesScreenProps {
-  projectId: string | null;
-  onSelectTransaction: (id: string) => void;
-}
-
 type SortField = "name" | "p50Ms" | "p95Ms" | "count";
-type SortDir = "asc" | "desc";
+type SortDirection = "ascending" | "descending";
 
-// spec.md User Story 2 Acceptance Scenario 3 ("sorts or filters by duration") — a clickable sort
-// control satisfies "sorts or filters" on its own; a separate duration-filter control would be
-// additive scope the scenario doesn't require. Numeric fields default to descending (slowest/
-// busiest first, matching the pre-existing fixed p95-desc behavior); the operation name defaults
-// to ascending (alphabetical) since "biggest name first" isn't a meaningful reading.
-const SORT_FIELDS: { field: SortField; label: string; defaultDir: SortDir }[] = [
-  { field: "name", label: "Operation", defaultDir: "asc" },
-  { field: "p50Ms", label: "p50", defaultDir: "desc" },
-  { field: "p95Ms", label: "p95", defaultDir: "desc" },
-  { field: "count", label: "Count", defaultDir: "desc" },
+// Numbers start with the slowest or busiest operation, names with A.
+const COLUMNS: { field: SortField; label: string; first: SortDirection }[] = [
+  { field: "name", label: "Operation", first: "ascending" },
+  { field: "p50Ms", label: "p50", first: "descending" },
+  { field: "p95Ms", label: "p95", first: "descending" },
+  { field: "count", label: "Count", first: "descending" },
 ];
 
-export function TracesScreen({ projectId, onSelectTransaction }: TracesScreenProps) {
-  const [loading, setLoading] = useState(true);
-  const [operations, setOperations] = useState<Operation[] | null>(null);
-  // Default state (p95 descending) matches the previous fixed sort exactly, so a developer who
-  // never interacts with the new controls sees unchanged behavior.
-  const [sortField, setSortField] = useState<SortField>("p95Ms");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
+export function TracesScreen({ projectId }: { projectId: string | null }) {
+  const request = useApi<{ operations: Operation[] }>(withProject("/traces", projectId));
+  const [search, setSearch] = useStoredState<string>("flightdeck.traces.search", "");
+  const [field, setField] = useState<SortField>("p95Ms");
+  const [direction, setDirection] = useState<SortDirection>("descending");
 
-  useEffect(() => {
-    let cancelled = false;
-    const params = projectId ? `?project=${projectId}` : "";
-    fetch(`/api/internal/v1/traces${params}`, { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() as Promise<{ operations: Operation[] }> : null))
-      .then((data) => {
-        if (!cancelled) setOperations(data?.operations ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setOperations([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
-
-  const sorted = useMemo(() => {
-    const list = [...(operations ?? [])];
-    list.sort((a, b) => {
-      const cmp = sortField === "name" ? a.name.localeCompare(b.name) : a[sortField] - b[sortField];
-      return sortDir === "asc" ? cmp : -cmp;
+  const operations = request.data?.operations ?? [];
+  const query = search.trim().toLowerCase();
+  const visible = operations
+    .filter((item) => !query || `${item.name} ${item.op ?? ""}`.toLowerCase().includes(query))
+    .sort((a, b) => {
+      const order = field === "name" ? a.name.localeCompare(b.name) : a[field] - b[field];
+      return direction === "ascending" ? order : -order;
     });
-    return list;
-  }, [operations, sortField, sortDir]);
 
-  function handleSortClick(field: SortField, defaultDir: SortDir) {
-    if (field === sortField) {
-      setSortDir((dir) => (dir === "asc" ? "desc" : "asc"));
+  const sortBy = (column: typeof COLUMNS[number]) => {
+    if (column.field === field) {
+      setDirection(direction === "ascending" ? "descending" : "ascending");
     } else {
-      setSortField(field);
-      setSortDir(defaultDir);
+      setField(column.field);
+      setDirection(column.first);
     }
-  }
+  };
+
+  const renderList = () => {
+    if (request.loading) return <Loading rows={6} />;
+    if (request.error) {
+      return <LoadError what="traces" error={request.error} onRetry={request.reload} />;
+    }
+    if (operations.length === 0) {
+      return (
+        <Empty
+          title="No traces yet"
+          body="Turn on tracing in your SDK to see how long requests and page loads take, span by span."
+          action={<Link href={pathFor("setup")}>Set up an SDK</Link>}
+        />
+      );
+    }
+    if (visible.length === 0) {
+      return (
+        <Empty
+          title="No matching operations"
+          body="Nothing matches your search."
+          action={<Button onClick={() => setSearch("")}>Clear search</Button>}
+        />
+      );
+    }
+    return (
+      <div className="fd-card fd-table-card fd-table-sortable">
+        <table className="fd-table">
+          <thead>
+            <tr>
+              {COLUMNS.map((column) => (
+                <th
+                  key={column.field}
+                  scope="col"
+                  className={column.field === "name" ? undefined : "fd-num"}
+                  aria-sort={column.field === field ? direction : undefined}
+                >
+                  <button type="button" className="fd-sort" onClick={() => sortBy(column)}>
+                    {column.label}
+                    <span aria-hidden="true">
+                      {column.field !== field ? "" : direction === "ascending" ? " ↑" : " ↓"}
+                    </span>
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {visible.map((item) => (
+              <tr key={item.name}>
+                <td>
+                  <Link
+                    href={pathFor("traces", item.latestTransactionId)}
+                    className="fd-row-link"
+                  >
+                    {item.name}
+                  </Link>
+                  {item.op && <div className="fd-muted">{item.op}</div>}
+                </td>
+                <td className="fd-num" data-label="p50">{formatDuration(item.p50Ms)}</td>
+                <td className="fd-num" data-label="p95">{formatDuration(item.p95Ms)}</td>
+                <td className="fd-num" data-label="Count">{formatCount(item.count)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
 
   return (
     <div>
-      <h1
-        style={{
-          fontFamily: "var(--font-display)",
-          fontSize: 28,
-          fontWeight: 600,
-          margin: "0 0 20px",
-        }}
-      >
-        Traces
-      </h1>
-
-      {!loading && sorted.length > 0 && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
-          <span style={{ fontSize: 13, color: "var(--fg3)" }}>Sort by</span>
-          {SORT_FIELDS.map(({ field, label, defaultDir }) => {
-            const active = field === sortField;
-            return (
-              <span
-                key={field}
-                onClick={() => handleSortClick(field, defaultDir)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleSortClick(field, defaultDir);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-                aria-pressed={active}
-                style={{
-                  cursor: "pointer",
-                  padding: "3px 8px",
-                  borderRadius: 4,
-                  fontSize: 13,
-                  background: active ? "var(--accent-soft)" : "var(--chip)",
-                  color: active ? "var(--accent-text)" : "var(--fg2)",
-                }}
-              >
-                {label}
-                {active ? (sortDir === "asc" ? " ↑" : " ↓") : ""}
-              </span>
-            );
-          })}
+      <PageHeader
+        title="Traces"
+        subtitle={operations.length > 0
+          ? `${plural(visible.length, "operation")}. Each opens its latest trace.`
+          : undefined}
+      />
+      {operations.length > 0 && (
+        <div className="fd-toolbar">
+          <input
+            type="search"
+            className="fd-input"
+            aria-label="Search operations"
+            placeholder="Search by name"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
         </div>
       )}
-
-      {loading
-        ? null
-        : sorted.length > 0
-        ? (
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: "8px 16px",
-                borderBottom: "1px solid var(--line2)",
-                fontSize: 13,
-                color: "var(--fg3)",
-                textTransform: "uppercase",
-                letterSpacing: ".08em",
-              }}
-            >
-              <span style={{ flex: 1 }}>Operation</span>
-              <span>Count</span>
-            </div>
-            {sorted.map((op) => (
-              <div
-                key={op.name}
-                onClick={() => onSelectTransaction(op.latestTransactionId)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onSelectTransaction(op.latestTransactionId);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: "12px 16px",
-                  borderBottom: "1px solid var(--line2)",
-                  cursor: "pointer",
-                }}
-              >
-                {
-                  /* issues/108 — p50/p95 move into the muted subline (the same `·`-joined
-                    metadata idiom used elsewhere, e.g. IssueDetailScreen's suspect-commit line)
-                    instead of two more fixed-width trailing columns, so the flex:1 name span
-                    keeps enough room to stay legible at narrow widths. */
-                }
-                <span style={{ flex: 1, minWidth: 0 }}>
-                  <div
-                    style={{
-                      fontFamily: "var(--font-mono)",
-                      fontSize: 15,
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {op.name}
-                  </div>
-                  <div
-                    style={{
-                      fontFamily: "var(--font-mono)",
-                      fontSize: 13,
-                      color: "var(--fg3)",
-                      whiteSpace: "nowrap",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                    }}
-                  >
-                    {op.op ? `${op.op} · ` : ""}p50 {op.p50Ms}ms · p95 {op.p95Ms}ms
-                  </div>
-                </span>
-                <span
-                  style={{
-                    flex: "none",
-                    fontFamily: "var(--font-mono)",
-                    fontSize: 14,
-                    color: "var(--fg2)",
-                  }}
-                >
-                  {op.count}
-                </span>
-              </div>
-            ))}
-          </div>
-        )
-        : (
-          <EmptyState
-            title="No traces yet"
-            body="Once your SDK reports spans, distributed traces will appear here as waterfalls across services."
-          />
-        )}
+      {renderList()}
     </div>
   );
 }
