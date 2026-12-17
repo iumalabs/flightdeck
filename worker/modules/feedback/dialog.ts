@@ -116,8 +116,11 @@ export async function handleDialogGet(request: Request, env: Env): Promise<Respo
   // ingest-adjacent surface exempt from it. Reuses the EXACT same DO/shard the ingest envelope
   // path's default bucket uses (worker/modules/ingest/routes.ts `hasOtherItem` branch), keyed by
   // the DSN's public key (== that path's `sentry_key`) so this endpoint counts against the same
-  // per-project budget rather than an unbounded one. Checked before the DB project lookup,
-  // mirroring the envelope path's ordering (DO check before spending a DB round-trip).
+  // per-project budget rather than an unbounded one. Checked after the project lookup, like the
+  // envelope path, so an unverified key never creates rate-limit state.
+  const project = await resolveProjectByDsnKey(env.DB, parsedDsn.projectId, parsedDsn.publicKey);
+  if (!project) return new Response("Not Found", { status: 404 });
+
   const limiter = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(parsedDsn.publicKey));
   const { allowed, retryAfterSeconds } = await limiter.checkAndIncrement();
   if (!allowed) {
@@ -127,12 +130,11 @@ export async function handleDialogGet(request: Request, env: Env): Promise<Respo
     });
   }
 
-  const project = await resolveProjectByDsnKey(env.DB, parsedDsn.projectId, parsedDsn.publicKey);
-  if (!project) return new Response("Not Found", { status: 404 });
-
   if (!eventId) return new Response("Bad Request", { status: 400 });
 
-  const submitUrl = url.pathname + url.search;
+  // Absolute on purpose: this script executes on the customer's page, where a relative URL would
+  // post the form to the customer's own origin.
+  const submitUrl = url.href;
   return new Response(
     buildDialogScript(submitUrl, { name: prefillName, email: prefillEmail }),
     {
@@ -161,6 +163,9 @@ export async function handleDialogPost(request: Request, env: Env): Promise<Resp
 
   // Rate limiting (constitution Principle III, tasks.md T028) — same DO/shard as handleDialogGet
   // above and the ingest envelope path's default bucket; see that comment for the full rationale.
+  const project = await resolveProjectByDsnKey(env.DB, parsedDsn.projectId, parsedDsn.publicKey);
+  if (!project) return new Response("Not Found", { status: 404 });
+
   const limiter = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(parsedDsn.publicKey));
   const { allowed, retryAfterSeconds } = await limiter.checkAndIncrement();
   if (!allowed) {
@@ -169,9 +174,6 @@ export async function handleDialogPost(request: Request, env: Env): Promise<Resp
       headers: { "X-Sentry-Rate-Limits": `${retryAfterSeconds}::key` },
     });
   }
-
-  const project = await resolveProjectByDsnKey(env.DB, parsedDsn.projectId, parsedDsn.publicKey);
-  if (!project) return new Response("Not Found", { status: 404 });
 
   if (!eventId) return new Response("Bad Request", { status: 400 });
 

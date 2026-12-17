@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { Buffer } from "node:buffer";
 import { getDsnKey } from "./support/dsn-key.ts";
 // Playwright's own storageState/session fixture isn't wired for this contract-test project — reuse
 // the same hand-rolled test-session minting Module 1's e2e tests already established (same pattern
@@ -234,3 +235,69 @@ test("an envelope body over 1 MB is rejected with 413, not accepted or a generic
 // DSN key's fixed 60s window, which would make any test that runs after it (in this file or
 // source-map-upload.spec.ts) flake on a spurious 429. Isolating it to a file that sorts last
 // keeps it from poisoning its siblings' rate-limit budget.
+
+test("a gzip-compressed envelope (server-side SDK default) is accepted", async ({ request }) => {
+  const dsnKey = await getDsnKey();
+  const envelope = buildEnvelope(crypto.randomUUID(), pythonShapedPayload());
+  const stream = new Blob([envelope]).stream().pipeThrough(new CompressionStream("gzip"));
+  const res = await request.post(`/api/${DEMO_PROJECT_ID}/envelope/?sentry_key=${dsnKey}`, {
+    headers: { "Content-Encoding": "gzip", "Content-Type": "application/x-sentry-envelope" },
+    data: Buffer.from(await new Response(stream).arrayBuffer()),
+  });
+  expect(res.status()).toBe(200);
+});
+
+test("ingest answers cross-origin browsers, control-plane routes do not", async ({ request }) => {
+  const dsnKey = await getDsnKey();
+  const headers = { Origin: "https://app.example.com" };
+  const url = `/api/${DEMO_PROJECT_ID}/envelope/?sentry_key=${dsnKey}`;
+
+  const accepted = await request.post(url, {
+    headers,
+    data: buildEnvelope(crypto.randomUUID(), jsShapedPayload()),
+  });
+  expect(accepted.status()).toBe(200);
+  expect(accepted.headers()["access-control-allow-origin"]).toBe("*");
+
+  const preflight = await request.fetch(url, {
+    method: "OPTIONS",
+    headers: {
+      ...headers,
+      "Access-Control-Request-Method": "POST",
+      "Access-Control-Request-Headers": "x-sentry-auth",
+    },
+  });
+  expect(preflight.status()).toBe(204);
+
+  const internal = await request.get("/api/internal/v1/me", { headers });
+  expect(internal.headers()["access-control-allow-origin"]).toBeUndefined();
+});
+
+test("malformed items are dropped without failing the envelope", async ({ request }) => {
+  const dsnKey = await getDsnKey();
+  const body = [
+    "{}",
+    `{"type":"log"}`,
+    JSON.stringify({ items: [{ timestamp: 1e20, level: "info", body: "x" }] }),
+    `{"type":"event"}`,
+    JSON.stringify({ event_id: crypto.randomUUID(), exception: { values: {} } }),
+    `{"type":"event"}`,
+    JSON.stringify({ event_id: crypto.randomUUID(), message: "still recorded" }),
+  ].join("\n");
+  const res = await request.post(`/api/${DEMO_PROJECT_ID}/envelope/?sentry_key=${dsnKey}`, {
+    data: body,
+  });
+  expect(res.status()).toBe(200);
+});
+
+test("a small compressed body that expands past the size limit is rejected", async ({ request }) => {
+  const dsnKey = await getDsnKey();
+  const stream = new Blob(["a".repeat(5_000_000)]).stream()
+    .pipeThrough(new CompressionStream("gzip"));
+  const res = await request.post(`/api/${DEMO_PROJECT_ID}/envelope/?sentry_key=${dsnKey}`, {
+    headers: { "Content-Encoding": "gzip" },
+    data: Buffer.from(await new Response(stream).arrayBuffer()),
+  });
+  expect(res.status()).toBe(413);
+  expect((await request.get("/api/version")).status()).toBe(200);
+});

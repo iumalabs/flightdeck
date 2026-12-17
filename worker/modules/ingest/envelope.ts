@@ -59,6 +59,8 @@ export function parseEnvelope(bytes: Uint8Array): ParsedEnvelope | null {
     const length = itemHeader.length;
     let payloadEnd: number;
     if (typeof length === "number") {
+      // The cursor must only ever move forward — a negative or fractional length is malformed.
+      if (!Number.isSafeInteger(length) || length < 0) return null;
       payloadEnd = pos + length;
       if (payloadEnd > bytes.length) return null; // truncated body
     } else {

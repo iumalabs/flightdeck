@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { loginRoute } from "./auth/login-route.ts";
 import { identityRoutes } from "./modules/identity/routes.ts";
 import { ingestRoutes } from "./modules/ingest/routes.ts";
+import { ingestCors } from "./modules/ingest/cors.ts";
 import { issuesRoutes } from "./modules/issues/routes.ts";
 import { projectsRoutes } from "./modules/projects/routes.ts";
 import { githubRoutes } from "./modules/github/routes.ts";
@@ -144,6 +145,8 @@ async function runDueUptimeChecks(env: Env): Promise<void> {
 // requests the trailing-slash form (`/api/embed/error-page/`, confirmed from Sentry's own source),
 // while this project's own contract docs/quickstart curl examples use the bare form — both must
 // work, not just whichever this project's own tests happen to exercise.
+app.use("/api/embed/error-page", ingestCors);
+app.use("/api/embed/error-page/", ingestCors);
 app.get("/api/embed/error-page", (c) => handleDialogGet(c.req.raw, c.env));
 app.get("/api/embed/error-page/", (c) => handleDialogGet(c.req.raw, c.env));
 app.post("/api/embed/error-page", (c) => handleDialogPost(c.req.raw, c.env));

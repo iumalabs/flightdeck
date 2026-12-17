@@ -21,19 +21,21 @@ Deno.test("extractSessionOutcomes parses a single 'session' item with its did", 
       date: "2026-08-22",
       status: "crashed",
       did: "user-1",
+      count: 1,
     },
   ]);
 });
 
-Deno.test("extractSessionOutcomes parses a 'sessions' aggregate batch, one outcome per count, did null", () => {
+Deno.test("extractSessionOutcomes parses a 'sessions' aggregate batch, one counted outcome per status, did null", () => {
   const outcomes = extractSessionOutcomes("sessions", {
     attrs: { release: "1.0.0", environment: "production" },
     aggregates: [{ started: "2026-08-22T00:00:00Z", exited: 3, errored: 1, crashed: 1 }],
   });
-  assertEquals(outcomes.length, 5);
-  assertEquals(outcomes.filter((o) => o.status === "exited").length, 3);
-  assertEquals(outcomes.filter((o) => o.status === "errored").length, 1);
-  assertEquals(outcomes.filter((o) => o.status === "crashed").length, 1);
+  assertEquals(outcomes.map((o) => [o.status, o.count]), [
+    ["exited", 3],
+    ["errored", 1],
+    ["crashed", 1],
+  ]);
   assertEquals(outcomes.every((o) => o.did === null), true);
 });
 
@@ -53,6 +55,7 @@ Deno.test("foldOutcomesIntoCounters folds a known distribution into correct dail
       date: "2026-08-22",
       status: "exited" as const,
       did: null,
+      count: 1,
     },
     {
       release: "1.0.0",
@@ -60,6 +63,7 @@ Deno.test("foldOutcomesIntoCounters folds a known distribution into correct dail
       date: "2026-08-22",
       status: "exited" as const,
       did: null,
+      count: 1,
     },
     {
       release: "1.0.0",
@@ -67,6 +71,7 @@ Deno.test("foldOutcomesIntoCounters folds a known distribution into correct dail
       date: "2026-08-22",
       status: "crashed" as const,
       did: null,
+      count: 1,
     },
     {
       release: "1.0.0",
@@ -74,6 +79,7 @@ Deno.test("foldOutcomesIntoCounters folds a known distribution into correct dail
       date: "2026-08-22",
       status: "errored" as const,
       did: null,
+      count: 1,
     },
     // A different environment must NOT be folded into the same bucket.
     {
@@ -82,6 +88,7 @@ Deno.test("foldOutcomesIntoCounters folds a known distribution into correct dail
       date: "2026-08-22",
       status: "exited" as const,
       did: null,
+      count: 1,
     },
   ];
   const buckets = foldOutcomesIntoCounters(outcomes);
@@ -118,4 +125,12 @@ Deno.test("shouldTrackDistinctUser allows tracking below the cap", () => {
 Deno.test("shouldTrackDistinctUser skips tracking at and beyond the cap", () => {
   assertEquals(shouldTrackDistinctUser(RELEASE_HEALTH_USERS_CAP), false);
   assertEquals(shouldTrackDistinctUser(RELEASE_HEALTH_USERS_CAP + 1), false);
+});
+
+Deno.test("extractSessionOutcomes never expands a client-supplied count into objects", () => {
+  const outcomes = extractSessionOutcomes("sessions", {
+    attrs: { release: "1.0.0" },
+    aggregates: [{ started: "2026-08-22T00:00:00Z", exited: 1e15, crashed: -4 }],
+  });
+  assertEquals(outcomes.map((o) => [o.status, o.count]), [["exited", 1_000_000]]);
 });
