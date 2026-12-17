@@ -10,6 +10,9 @@ import { getDsnKey } from "../contract/support/dsn-key.ts";
 // verification research.md §1 calls for: the real SDK's own request/response contract, not a
 // hand-crafted contract-test approximation of it.
 
+// The test borrows FlightDeck's own page as the host document, whose CSP refuses the SDK bundle.
+test.use({ bypassCSP: true });
+
 test("Sentry.showReportDialog() from the real, unmodified SDK loads FlightDeck's dialog script", async ({ page, baseURL }) => {
   const dsnKey = await getDsnKey();
   const host = new URL(baseURL!).host;

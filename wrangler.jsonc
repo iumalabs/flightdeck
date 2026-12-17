@@ -26,6 +26,14 @@
   // manually post-deploy — see README's "Required manual post-deploy step".
   "preview_urls": true,
 
+  // Retains console.error output (unhandled errors, failed prunes and checks). Invocation logs stay
+  // off: they record full request URLs, and browser SDKs put the DSN key in the query string
+  // (constitution Principle IX).
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false }
+  },
+
   "assets": {
     "directory": "./dist/client",
     "binding": "ASSETS",

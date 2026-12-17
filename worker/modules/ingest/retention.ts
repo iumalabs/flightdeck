@@ -31,6 +31,13 @@ export async function pruneOldTransactions(db: D1Database): Promise<number> {
 // underlying R2 NDJSON object.
 export const LOG_RETENTION_DAYS = 7;
 
+// D1 allows at most 100 bound parameters per statement.
+const PRUNE_CHUNK_SIZE = 100;
+
+// Keeps one run well inside the per-invocation subrequest limit; a larger backlog drains over the
+// following days.
+const MAX_LOG_BATCHES_PER_RUN = 10_000;
+
 interface PrunableBatch {
   id: string;
   r2_object_key: string;
@@ -52,21 +59,26 @@ export async function pruneOldCheckRuns(db: D1Database): Promise<number> {
 
 export async function pruneOldLogBatches(db: D1Database, bucket: R2Bucket): Promise<number> {
   const { results } = await db
-    .prepare(`SELECT id, r2_object_key FROM log_batches WHERE received_at < datetime('now', ?1)`)
+    .prepare(
+      `SELECT id, r2_object_key FROM log_batches WHERE received_at < datetime('now', ?1)
+       ORDER BY received_at LIMIT ${MAX_LOG_BATCHES_PER_RUN}`,
+    )
     .bind(`-${LOG_RETENTION_DAYS} days`)
     .all<PrunableBatch>();
   const prunable = results ?? [];
-  if (prunable.length === 0) return 0;
 
-  await Promise.all(prunable.map((batch) => bucket.delete(batch.r2_object_key)));
+  for (let i = 0; i < prunable.length; i += PRUNE_CHUNK_SIZE) {
+    const chunk = prunable.slice(i, i + PRUNE_CHUNK_SIZE);
+    await bucket.delete(chunk.map((batch) => batch.r2_object_key));
 
-  const ids = prunable.map((batch) => batch.id);
-  const placeholders = ids.map((_, i) => `?${i + 1}`).join(",");
-  await db.batch([
-    db.prepare(`DELETE FROM log_batches WHERE id IN (${placeholders})`).bind(...ids),
-    db.prepare(`DELETE FROM log_batches_fts WHERE batch_id IN (${placeholders})`).bind(...ids),
-    db.prepare(`DELETE FROM log_batch_traces WHERE batch_id IN (${placeholders})`).bind(...ids),
-  ]);
+    const ids = chunk.map((batch) => batch.id);
+    const placeholders = ids.map((_, index) => `?${index + 1}`).join(",");
+    await db.batch([
+      db.prepare(`DELETE FROM log_batches WHERE id IN (${placeholders})`).bind(...ids),
+      db.prepare(`DELETE FROM log_batches_fts WHERE batch_id IN (${placeholders})`).bind(...ids),
+      db.prepare(`DELETE FROM log_batch_traces WHERE batch_id IN (${placeholders})`).bind(...ids),
+    ]);
+  }
 
   return prunable.length;
 }

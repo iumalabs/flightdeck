@@ -60,12 +60,30 @@ export function setSessionCookie(
   });
 }
 
+// SameSite=Lax treats every subdomain of the same registrable domain as same-site, so on its own it
+// does not stop a sibling app from issuing state-changing requests — or opening the live-tail
+// WebSocket, which CORS doesn't cover — with this user's cookie. Browsers always send Origin on
+// both; non-browser clients that omit it carry no ambient cookie to abuse.
+export function isForeignOrigin(request: Request): boolean {
+  const origin = request.headers.get("Origin");
+  if (origin === null) return false;
+  try {
+    return new URL(origin).host !== new URL(request.url).host;
+  } catch {
+    return true; // "null" (sandboxed/opaque origins) or garbage
+  }
+}
+
 // Gates every other control-plane request (constitution Principle II step 2). Fail-closed 403 on
 // a missing, invalid, expired, or tampered fd_session cookie — same rule as step 1's Access JWT
 // check, no degraded mode.
 export const sessionAuth: MiddlewareHandler<
   { Bindings: SessionEnv; Variables: { identity: SessionIdentity } }
 > = async (c, next) => {
+  if (isForeignOrigin(c.req.raw)) {
+    return c.text("Forbidden", 403);
+  }
+
   const token = getCookie(c, SESSION_COOKIE);
   if (!token) {
     return c.text("Forbidden", 403);
