@@ -63,6 +63,8 @@ export function UptimeScreen({ projectId, onSelectCheck }: UptimeScreenProps) {
       setError(
         res.status === 403
           ? "This project has reached its check limit."
+          : res.status === 400
+          ? await res.text()
           : "Could not create check.",
       );
     }

@@ -4,6 +4,7 @@ import type { SessionIdentity } from "../../auth/session.ts";
 import { runCheck } from "./evaluate.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
 import { createCheck, MIN_INTERVAL_SECONDS } from "./create-check.ts";
+import { describeInvalidTarget, isHttpUrl } from "./target.ts";
 
 interface Env {
   DB: D1Database;
@@ -82,6 +83,8 @@ interface CreateCheckBody {
   webhookUrl?: string;
 }
 
+const INVALID_WEBHOOK = "The webhook must be a full URL starting with http:// or https://.";
+
 uptimeRoutes.post("/checks", async (c) => {
   const body = await c.req.json().catch(() => null) as CreateCheckBody | null;
   if (
@@ -92,6 +95,10 @@ uptimeRoutes.post("/checks", async (c) => {
   ) {
     return c.text("Bad Request", 400);
   }
+  const target = body.target.trim();
+  const targetProblem = describeInvalidTarget(body.type, target);
+  if (targetProblem) return c.text(targetProblem, 400);
+  if (body.webhookUrl && !isHttpUrl(body.webhookUrl)) return c.text(INVALID_WEBHOOK, 400);
 
   const project = await resolveRequestedProject(c.env.DB, c.req.query("project") ?? null);
   if (!project) return c.text("Not Found", 404);
@@ -99,7 +106,7 @@ uptimeRoutes.post("/checks", async (c) => {
   const created = await createCheck(c.env.DB, project.id, {
     name: body.name,
     type: body.type,
-    target: body.target,
+    target,
     intervalSeconds: body.intervalSeconds,
     failureThreshold: body.failureThreshold,
     recoveryThreshold: body.recoveryThreshold,
@@ -107,7 +114,7 @@ uptimeRoutes.post("/checks", async (c) => {
   });
   // createCheck() enforces both MIN_INTERVAL_SECONDS and MAX_CHECKS_PER_PROJECT itself (T040) —
   // this route no longer duplicates the interval check ahead of the call.
-  if (created === "interval-too-low") {
+  if (created === "interval-too-low" || created === "invalid-target") {
     return c.text("Bad Request", 400);
   }
   if (created === "limit-reached") {
@@ -237,13 +244,14 @@ uptimeRoutes.patch("/checks/:id", async (c) => {
 
   const existing = await c.env.DB
     .prepare(
-      `SELECT name, target, interval_seconds, failure_threshold, recovery_threshold, webhook_url
+      `SELECT name, type, target, interval_seconds, failure_threshold, recovery_threshold, webhook_url
        FROM checks WHERE id = ?1 AND project_id = ?2`,
     )
     .bind(id, project.id)
     .first<
       {
         name: string;
+        type: string;
         target: string;
         interval_seconds: number;
         failure_threshold: number;
@@ -257,9 +265,17 @@ uptimeRoutes.patch("/checks/:id", async (c) => {
   // null" (found live: a PATCH that only touches `target` was silently wiping `webhookUrl` to
   // null, since an omitted JSON field and an explicit null both bind as SQL NULL) — merge in JS
   // first, where `undefined` (omitted) and `null` (explicit clear) are still distinguishable.
+  // Only a changed target is validated, so a check saved before this rule existed stays editable.
+  const target = body.target?.trim();
+  const targetProblem = target !== undefined && target !== existing.target
+    ? describeInvalidTarget(existing.type, target)
+    : null;
+  if (targetProblem) return c.text(targetProblem, 400);
+  if (body.webhookUrl && !isHttpUrl(body.webhookUrl)) return c.text(INVALID_WEBHOOK, 400);
+
   const merged = {
     name: body.name ?? existing.name,
-    target: body.target ?? existing.target,
+    target: target ?? existing.target,
     intervalSeconds: body.intervalSeconds ?? existing.interval_seconds,
     failureThreshold: body.failureThreshold ?? existing.failure_threshold,
     recoveryThreshold: body.recoveryThreshold ?? existing.recovery_threshold,
