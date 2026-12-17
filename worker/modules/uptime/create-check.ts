@@ -7,6 +7,8 @@
 
 // research.md §4 (specs/006-uptime-monitoring) — real abuse-prevention bounds, not user-facing
 // configuration.
+import { describeInvalidTarget } from "./target.ts";
+
 export const MIN_INTERVAL_SECONDS = 60;
 export const MAX_CHECKS_PER_PROJECT = 20;
 
@@ -19,6 +21,8 @@ export interface CreateCheckInput {
   recoveryThreshold?: number;
   webhookUrl?: string | null;
 }
+
+export type CheckRejection = "limit-reached" | "interval-too-low" | "invalid-target";
 
 export interface CreatedCheck {
   id: string;
@@ -42,8 +46,9 @@ export async function createCheck(
   db: D1Database,
   projectId: string,
   input: CreateCheckInput,
-): Promise<CreatedCheck | "limit-reached" | "interval-too-low"> {
+): Promise<CreatedCheck | CheckRejection> {
   if (input.intervalSeconds < MIN_INTERVAL_SECONDS) return "interval-too-low";
+  if (describeInvalidTarget(input.type, input.target)) return "invalid-target";
 
   const { count } = await db
     .prepare(`SELECT COUNT(*) as count FROM checks WHERE project_id = ?1`)

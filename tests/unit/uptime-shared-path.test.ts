@@ -3,7 +3,7 @@ import { runCheck } from "../../worker/modules/uptime/evaluate.ts";
 
 // constitution Principle V's proof-by-construction (specs/006-uptime-monitoring research.md §8):
 // this module's ENTIRE case for compliance rests on both the scheduled cron path
-// (worker/index.ts's runDueUptimeChecks) and the interactive trigger route
+// (worker/modules/uptime/schedule.ts's runDueUptimeChecks) and the interactive trigger route
 // (worker/modules/uptime/routes.ts's POST /checks/:id/trigger) calling this exact `runCheck`
 // export — not two separately-implemented paths that merely behave similarly.
 
@@ -11,12 +11,17 @@ import { runCheck } from "../../worker/modules/uptime/evaluate.ts";
 // (ES module semantics guarantee identical importers of the same specifier share the identical
 // function object — there is no way for two distinct `runCheck` implementations to both satisfy
 // this), and each calls it directly rather than through a same-named local wrapper.
-Deno.test("worker/index.ts's scheduled uptime case imports and calls the shared runCheck", async () => {
-  const source = await Deno.readTextFile(
-    new URL("../../worker/index.ts", import.meta.url),
+Deno.test("the scheduled uptime path imports and calls the shared runCheck", async () => {
+  const schedule = await Deno.readTextFile(
+    new URL("../../worker/modules/uptime/schedule.ts", import.meta.url),
   );
-  assertMatch(source, /import\s*{\s*runCheck\s*}\s*from\s*"\.\/modules\/uptime\/evaluate\.ts"/);
-  assertMatch(source, /await runCheck\(env, row\.id, "scheduled"\)/);
+  assertMatch(schedule, /import\s*{\s*runCheck\s*}\s*from\s*"\.\/evaluate\.ts"/);
+  assertMatch(schedule, /run: typeof runCheck = runCheck,/);
+  assertMatch(schedule, /run\(env, row\.id, "scheduled"\)/);
+
+  // The injectable `run` exists for tests only — production must use the default.
+  const index = await Deno.readTextFile(new URL("../../worker/index.ts", import.meta.url));
+  assertMatch(index, /runDueUptimeChecks\(env, controller\.scheduledTime\)/);
 });
 
 Deno.test("worker/modules/uptime/routes.ts's trigger route imports and calls the shared runCheck", async () => {

@@ -8,7 +8,7 @@ import { githubRoutes } from "./modules/github/routes.ts";
 import { tracesRoutes } from "./modules/traces/routes.ts";
 import { logExportRoutes, logsRoutes } from "./modules/logs/routes.ts";
 import { uptimeRoutes } from "./modules/uptime/routes.ts";
-import { runCheck } from "./modules/uptime/evaluate.ts";
+import { runDueUptimeChecks } from "./modules/uptime/schedule.ts";
 import { feedbackRoutes } from "./modules/feedback/routes.ts";
 import { handleDialogGet, handleDialogPost } from "./modules/feedback/dialog.ts";
 import {
@@ -111,32 +111,6 @@ app.route("/api", ingestRoutes);
 // precedence over ingestRoutes' ":projectId/envelope" pattern that "internal" already does.
 app.route("/api/0", releasesCliRoutes);
 
-interface DueCheckRow {
-  id: string;
-  interval_seconds: number;
-}
-
-// specs/006-uptime-monitoring research.md §3 — queries checks whose schedule has come due, runs
-// each via runCheck() (constitution Principle V's shared evaluation function, same one
-// worker/modules/uptime/routes.ts's interactive trigger route calls), then advances next_run_at.
-// Sequential, not parallel: bounded by the 20-checks-per-project cap (research.md §4), so this
-// never runs long enough to risk missing the next minute's invocation.
-async function runDueUptimeChecks(env: Env): Promise<void> {
-  const { results } = await env.DB
-    .prepare(`SELECT id, interval_seconds FROM checks WHERE next_run_at <= datetime('now')`)
-    .all<DueCheckRow>();
-
-  for (const row of results ?? []) {
-    await runCheck(env, row.id, "scheduled");
-    await env.DB
-      .prepare(
-        `UPDATE checks SET next_run_at = datetime('now', '+' || ?2 || ' seconds') WHERE id = ?1`,
-      )
-      .bind(row.id, row.interval_seconds)
-      .run();
-  }
-}
-
 // Crash-report dialog (constitution Principle III, specs/007-user-feedback) — public,
 // DSN-authenticated (via the `dsn` query param, not sessionAuth/Access), matching the real SDK's
 // confirmed request shape exactly (research.md §1). No project ID in the path — project resolution
@@ -166,7 +140,7 @@ export default {
   // delayed behind the daily retention prune, or vice versa.
   scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): void {
     if (controller.cron === "* * * * *") {
-      ctx.waitUntil(runDueUptimeChecks(env));
+      ctx.waitUntil(runDueUptimeChecks(env, controller.scheduledTime));
       return;
     }
 

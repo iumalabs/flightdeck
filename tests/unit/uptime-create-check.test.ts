@@ -93,3 +93,29 @@ Deno.test("createCheck still enforces MAX_CHECKS_PER_PROJECT when the interval i
   );
   assertEquals(result, "limit-reached");
 });
+
+Deno.test("createCheck rejects a target that doesn't match the check type, without inserting", async () => {
+  const cases = [
+    makeInput({ target: "not a url" }),
+    makeInput({ target: "javascript:alert(1)" }),
+    makeInput({ target: "example.com" }),
+    makeInput({ type: "tcp", target: "https://example.com" }),
+    makeInput({ type: "tcp", target: "example.com:99999" }),
+  ];
+  for (const input of cases) {
+    const db = new FakeD1();
+    const result = await createCheck(db as unknown as D1Database, "project-1", input);
+    assertEquals(result, "invalid-target", input.target);
+    assertEquals(db.inserted.length, 0);
+  }
+});
+
+Deno.test("createCheck accepts a host:port target for a TCP check", async () => {
+  const db = new FakeD1();
+  await createCheck(
+    db as unknown as D1Database,
+    "project-1",
+    makeInput({ type: "tcp", target: "8.8.8.8:53" }),
+  );
+  assertEquals(db.inserted.length, 1);
+});

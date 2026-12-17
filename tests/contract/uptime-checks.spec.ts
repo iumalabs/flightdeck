@@ -268,3 +268,20 @@ test("an incident open fires exactly one webhook request, resolve fires exactly 
     await server.shutdown();
   }
 });
+
+test("a malformed target is rejected with a readable message on create and update", async ({ request }) => {
+  const headers = { Cookie: await sessionCookieHeader() };
+  const created = await request.post("/api/internal/v1/checks", {
+    headers,
+    data: { name: "bad", type: "http", target: "example.com", intervalSeconds: 60 },
+  });
+  expect(created.status()).toBe(400);
+  expect(await created.text()).toContain("http://");
+
+  const checkId = await createCheck(request, { target: "https://example.com" });
+  const updated = await request.patch(`/api/internal/v1/checks/${checkId}`, {
+    headers,
+    data: { target: "not a url" },
+  });
+  expect(updated.status()).toBe(400);
+});
