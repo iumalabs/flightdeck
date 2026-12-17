@@ -12,6 +12,14 @@ export interface UseSelectedProjectResult {
 
 const STORAGE_KEY = "flightdeck.selectedProjectId";
 
+// Links from outside the app (alerts) name their project, which then becomes the selected one.
+function readInitial(): string | null {
+  const linked = new URLSearchParams(globalThis.location.search).get("project");
+  if (linked === null) return readStored();
+  writeStored(linked);
+  return linked;
+}
+
 function readStored(): string | null {
   try {
     return sessionStorage.getItem(STORAGE_KEY);
@@ -35,7 +43,15 @@ function writeStored(id: string): void {
 // loaded, a stored id that no longer resolves (deleted, or from a stale session) falls back to
 // the first project, mirroring the server's own resolveRequestedProject() fallback.
 export function useSelectedProject(projects: Project[] | null): UseSelectedProjectResult {
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(readStored);
+  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(readInitial);
+
+  // The parameter has done its job; left in place, a reload would undo a later switch.
+  useEffect(() => {
+    const url = new URL(globalThis.location.href);
+    if (!url.searchParams.has("project")) return;
+    url.searchParams.delete("project");
+    globalThis.history.replaceState(null, "", url);
+  }, []);
 
   useEffect(() => {
     if (!projects || projects.length === 0) return;

@@ -27,6 +27,8 @@ import {
 } from "./release-health.ts";
 import { findNextReleaseAfter, resolveOrCreateRelease } from "./release-lookup.ts";
 import { isRegression } from "./regression.ts";
+import { notifyIssue } from "../alerts/notify.ts";
+import type { TelegramEnv } from "../alerts/telegram.ts";
 import { insertWidgetFeedback } from "../feedback/ingest.ts";
 import type { EventPayload } from "./types.ts";
 import type { QueuedTransaction } from "./trace-consumer.ts";
@@ -35,7 +37,7 @@ import { normalizeRecord } from "./log-consumer.ts";
 import type { RateLimiter } from "../../durable-objects/rate-limiter.ts";
 import type { LiveTail } from "../../durable-objects/live-tail.ts";
 
-interface Env {
+interface Env extends TelegramEnv {
   DB: D1Database;
   SOURCE_MAPS: R2Bucket;
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
@@ -488,20 +490,37 @@ async function processItem(
 
   // From here on, this request is the sole winner of the dedup race for this sdk_event_id — safe
   // to apply the issue-counter increment and the regression-reopen check exactly once.
-  await c.env.DB
+  const counted = await c.env.DB
     .prepare(
-      `UPDATE issues SET event_count = event_count + 1, last_seen = datetime('now') WHERE id = ?1`,
+      `UPDATE issues SET event_count = event_count + 1, last_seen = datetime('now') WHERE id = ?1
+       RETURNING event_count`,
     )
     .bind(issue.id)
-    .run();
+    .first<{ event_count: number }>();
 
+  let regressed = false;
   if (
     issue.status === "resolved" && await hasRegressed(c.env.DB, project.id, issue, event.release)
   ) {
-    await c.env.DB
+    const reopened = await c.env.DB
       .prepare(`UPDATE issues SET status = 'unresolved' WHERE id = ?1 AND status = 'resolved'`)
       .bind(issue.id)
       .run();
+    regressed = (reopened.meta.changes ?? 0) > 0;
+  }
+
+  // Exactly one request sees the count reach 1, and one wins the reopening, so each alert is sent
+  // once. The SDK does not wait for it.
+  if (regressed || counted?.event_count === 1) {
+    c.executionCtx.waitUntil(notifyIssue(c.env, project.id, {
+      kind: regressed ? "regressed" : "new",
+      issueId: issue.id,
+      title,
+      culprit,
+      level,
+      environment: event.environment,
+      release: event.release,
+    }));
   }
 }
 

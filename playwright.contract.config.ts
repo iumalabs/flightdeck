@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import { E2E_API_TOKEN_PEPPER, E2E_SESSION_SECRET } from "./tests/e2e/support/constants.ts";
+import { FAKE_TELEGRAM_PORT, FAKE_TELEGRAM_TOKEN } from "./tests/contract/support/telegram.ts";
 
 // Separate from playwright.config.ts (which targets tests/e2e) because these tests hit the public
 // ingest endpoint and the sessionAuth-gated source-map upload endpoint directly via
@@ -21,7 +22,7 @@ export default defineConfig({
   },
   webServer: {
     command:
-      `deno run -A npm:wrangler dev --port 8788 --env preview --var SESSION_SECRET:${E2E_SESSION_SECRET} --var API_TOKEN_PEPPER:${E2E_API_TOKEN_PEPPER}`,
+      `deno run -A npm:wrangler dev --port 8788 --env preview --var SESSION_SECRET:${E2E_SESSION_SECRET} --var API_TOKEN_PEPPER:${E2E_API_TOKEN_PEPPER} --var TELEGRAM_BOT_TOKEN:${FAKE_TELEGRAM_TOKEN} --var TELEGRAM_API_URL:http://127.0.0.1:${FAKE_TELEGRAM_PORT} --var PUBLIC_URL:https://flightdeck.example`,
     port: 8788,
     reuseExistingServer: !Deno.env.get("CI"),
     timeout: 60_000,

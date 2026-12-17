@@ -107,7 +107,9 @@
         // bindings a given deployment is actually running with, from the outside, no Cloudflare
         // dashboard/API access needed. Added after a real incident where the live script was
         // silently serving preview's bindings under the production domain (issues/32).
-        "DEPLOY_ENV": "production"
+        "DEPLOY_ENV": "production",
+        // Base address for links in Telegram alerts.
+        "PUBLIC_URL": "https://flightdeck.iuma.dev"
       },
       "secrets": {
         // Declared here for validation/type-generation only (constitution Principle IX) — the

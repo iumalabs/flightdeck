@@ -1,3 +1,5 @@
+import { loginHref } from "../lib/login.ts";
+
 export interface SignInModalProps {
   open: boolean;
   onClose: () => void;
@@ -85,7 +87,7 @@ export function SignInModal({ open, onClose }: SignInModalProps) {
             forwards back to the Worker with a verifiable identity assertion. */
         }
         <a
-          href="/login"
+          href={loginHref()}
           style={{
             display: "flex",
             alignItems: "center",
