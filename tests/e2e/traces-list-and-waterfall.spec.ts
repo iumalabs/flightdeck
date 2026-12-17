@@ -138,7 +138,7 @@ test("traces list -> waterfall -> linked error -> issue detail -> back to trace"
 // Then the slowest operations are easy to identify without manually comparing every row") and
 // T041 (specs/003-distributed-tracing/tasks.md) — seeds three operations with distinct names,
 // durations, and transaction counts so each of the four sortable fields (Operation, p50, p95,
-// Count) produces a different row order, then drives the sort chips and asserts the list actually
+// Count) produces a different row order, then drives the column headers and asserts the list actually
 // reorders, in both directions.
 test("traces list sort controls reorder operations by each field and direction", async ({ browser, request, baseURL }) => {
   const dsnKey = await getDsnKey();
@@ -195,7 +195,7 @@ test("traces list sort controls reorder operations by each field and direction",
   await expect(page.getByText(names.beta, { exact: true })).toBeVisible();
 
   const rowNameSelector = [names.alpha, names.beta, names.gamma]
-    .map((n) => `div:text-is("${n}")`)
+    .map((n) => `a:text-is("${n}")`)
     .join(", ");
   const visibleOrder = () => page.locator(rowNameSelector).allTextContents();
 

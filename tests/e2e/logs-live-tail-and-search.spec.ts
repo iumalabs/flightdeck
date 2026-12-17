@@ -171,10 +171,10 @@ test("search finds ingested log lines by text and level, and cross-links to a tr
   await page.getByText("Logs", { exact: true }).click();
   await page.getByText("Search", { exact: true }).click();
   await page.getByPlaceholder("Search log content…").fill(uniqueWord);
-  await page.getByRole("button", { name: "Search" }).click();
+  await page.getByRole("search").getByRole("button", { name: "Search" }).click();
   await expect(page.getByText(uniqueWord)).toBeVisible();
 
-  await page.getByText("trace →").click();
+  await page.getByText("View trace →").click();
   await expect(page.getByRole("heading", { name: opName })).toBeVisible();
   await expect(page.getByText("Logs during this trace")).toBeVisible();
   await expect(page.getByText(uniqueWord)).toBeVisible();
@@ -204,7 +204,7 @@ test("the Search toolbar wraps instead of overflowing at a narrow viewport, and 
   await page.getByText("Logs", { exact: true }).click();
   await page.getByText("Search", { exact: true }).click();
 
-  const searchButton = page.getByRole("button", { name: "Search" });
+  const searchButton = page.getByRole("search").getByRole("button", { name: "Search" });
   await expect(searchButton).toBeVisible();
 
   // No page-level horizontal scroll — the toolbar row must wrap/clip locally, not push the whole

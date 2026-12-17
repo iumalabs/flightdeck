@@ -22,8 +22,8 @@ test("uptime check creation, manual trigger, and incident visibility across Upti
   const uniqueName = `e2e-uptime-${crypto.randomUUID().slice(0, 8)}`;
 
   await page.getByText("Uptime", { exact: true }).click();
-  await expect(page.getByText("Add a check")).toBeVisible();
-  await page.getByPlaceholder("Name").fill(uniqueName);
+  await page.getByRole("button", { name: "Add a check" }).click();
+  await page.getByLabel("Name").fill(uniqueName);
   await page.getByPlaceholder("https://example.com", { exact: false }).fill("http://127.0.0.1:1");
   await page.getByRole("button", { name: "Add check" }).click();
 
@@ -53,12 +53,8 @@ test("uptime check creation, manual trigger, and incident visibility across Upti
   await context.close();
 });
 
-// Regression test for issue #102: the check-row container used `alignItems: "center"` on a flex
-// row where the Name column can wrap onto multiple lines (long name, or a narrow viewport). That
-// centered the single-line Type/Status/Uptime columns against the row's full (wrapped) height,
-// landing them in the middle of the wrapped name text instead of aligning with its first line —
-// e.g. "TCP" (Type column) reading as if it were part of the wrapped name. Reproduces the issue's
-// exact 616px-wide viewport.
+// Regression test for issue #102: single-line columns used to be centered against a wrapped name,
+// so the type read as part of it. They must start on the name's first line.
 test("the Type column aligns with the first line of a wrapped check name, not the row's vertical middle", async ({ browser, baseURL }) => {
   await ensureContractTestActor();
   const token = await mintTestSession({
@@ -69,57 +65,46 @@ test("the Type column aligns with the first line of a wrapped check name, not th
   const context = await browser.newContext();
   await context.addCookies([{ name: "fd_session", value: token, url: baseURL!, sameSite: "Lax" }]);
   const page = await context.newPage();
-  await page.setViewportSize({ width: 616, height: 743 });
+  // The narrowest width that still shows a table; below it each row is a block.
+  await page.setViewportSize({ width: 880, height: 743 });
   await page.goto("/");
 
   // Long enough to wrap onto several lines in the Name column at 616px width, so the row grows
-  // much taller than the single-line Type/Status/Uptime columns. A "tcp" check (like the issue's
+  // much taller than the single-line columns. A "tcp" check (like the issue's
   // own repro, "QA TCP check 3 (Google DNS)") also keeps the Type column's text ("tcp") from
   // colliding with the "http://" scheme that'd otherwise appear in the target line below the name.
   const uniqueName = `QA row alignment regression check ${
     crypto.randomUUID().slice(0, 8)
   } with a very long descriptive name that wraps onto multiple lines at a narrow viewport width`;
 
-  await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByText("Uptime", { exact: true }).click();
-  // Exact match, unlike the sibling test above — run in isolation (no pre-existing checks for this
-  // actor) the EmptyState's "Add a check above and FlightDeck will monitor it…" body also contains
-  // the substring "Add a check", which a non-exact match resolves ambiguously.
-  await expect(page.getByText("Add a check", { exact: true })).toBeVisible();
-  await page.getByPlaceholder("Name").fill(uniqueName);
-  await page.locator("select").selectOption("tcp");
+  await page.getByRole("button", { name: "Add a check" }).click();
+  await page.getByLabel("Name").fill(uniqueName);
+  await page.getByLabel("Type").selectOption("tcp");
   await page.getByPlaceholder("host:port").fill("example.com:80");
   await page.getByRole("button", { name: "Add check" }).click();
 
-  // The Name column can be squeezed until every word wraps onto its own line, and Playwright treats
-  // a zero-width element as hidden, so wait for the row to be attached instead of visible.
-  await page.locator("span", { hasText: uniqueName }).first().waitFor({ state: "attached" });
+  const link = page.getByRole("link", { name: uniqueName });
+  await expect(link).toBeVisible();
 
-  const rects = await page.evaluate((name) => {
-    for (const row of document.querySelectorAll<HTMLElement>("div")) {
-      const first = row.children[0] as HTMLElement | undefined;
-      if (first && first.tagName === "SPAN" && first.textContent?.includes(name)) {
-        const type = row.children[1] as HTMLElement;
-        const nameRect = first.getBoundingClientRect();
-        const typeRect = type.getBoundingClientRect();
-        return {
-          name: { y: nameRect.y, height: nameRect.height },
-          type: { y: typeRect.y, height: typeRect.height },
-        };
-      }
-    }
-    return null;
-  }, uniqueName);
-
-  expect(rects).not.toBeNull();
+  // Measures the text itself: cells of one row always share their top edge.
+  const rects = await link.evaluate((element) => {
+    const textRect = (node: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const { y, height } = range.getBoundingClientRect();
+      return { y, height };
+    };
+    return { name: textRect(element), type: textRect(element.closest("tr")!.children[1]) };
+  });
 
   // Sanity check: the name actually wrapped to multiple lines, so the row is much taller than a
   // single line — otherwise this test wouldn't distinguish "center" from "flex-start" at all.
-  expect(rects!.name.height).toBeGreaterThan(rects!.type.height * 2);
+  expect(rects.name.height).toBeGreaterThan(rects.type.height * 2);
 
   // The Type column's single line of text must start at (or very near) the same vertical position
   // as the Name column's first line — not centered against the row's full wrapped height.
-  expect(Math.abs(rects!.type.y - rects!.name.y)).toBeLessThanOrEqual(2);
+  expect(Math.abs(rects.type.y - rects.name.y)).toBeLessThanOrEqual(2);
 
   await context.close();
 });
@@ -144,8 +129,8 @@ test("uptime check detail screen supports editing all fields and deleting the ch
   const renamedName = `${uniqueName}-renamed`;
 
   await page.getByText("Uptime", { exact: true }).click();
-  await expect(page.getByText("Add a check")).toBeVisible();
-  await page.getByPlaceholder("Name").fill(uniqueName);
+  await page.getByRole("button", { name: "Add a check" }).click();
+  await page.getByLabel("Name").fill(uniqueName);
   await page.getByPlaceholder("https://example.com", { exact: false }).fill("http://127.0.0.1:1");
   await page.getByRole("button", { name: "Add check" }).click();
 

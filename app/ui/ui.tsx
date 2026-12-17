@@ -1,5 +1,6 @@
 import { useState } from "react";
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactElement, ReactNode } from "react";
+import type { Notice } from "../lib/use-action.ts";
 import type { ApiFailure } from "../lib/use-api.ts";
 import { loginHref } from "../lib/login.ts";
 import { formatAbsolute, formatRelative } from "../lib/format.ts";
@@ -9,7 +10,7 @@ export type Tone = "neutral" | "danger" | "warning" | "info" | "success";
 export function Button(
   { variant = "default", className = "", ...rest }:
     & ButtonHTMLAttributes<HTMLButtonElement>
-    & { variant?: "default" | "primary" | "quiet" },
+    & { variant?: "default" | "primary" | "quiet" | "danger" },
 ) {
   const modifier = variant === "default" ? "" : ` fd-button-${variant}`;
   return <button type="button" className={`fd-button${modifier} ${className}`.trim()} {...rest} />;
@@ -155,5 +156,76 @@ export function CopyBlock({ code, label }: { code: string; label: string }) {
         {status === "copied" ? "Copied" : status === "failed" ? "Copy failed" : "Copy"}
       </Button>
     </div>
+  );
+}
+
+// A visible label, so the field still explains itself once it has a value.
+export function Field(
+  { label, hint, children }: { label: string; hint?: ReactNode; children: ReactElement },
+) {
+  return (
+    <div className="fd-field">
+      <label>
+        <span className="fd-field-label">{label}</span>
+        {children}
+      </label>
+      {hint && <div className="fd-muted">{hint}</div>}
+    </div>
+  );
+}
+
+export function ActionNotice({ notice }: { notice: Notice | null }) {
+  return (
+    <div role="status">
+      {notice && <p className={`fd-notice fd-tone-${notice.tone}`}>{notice.text}</p>}
+    </div>
+  );
+}
+
+// Two steps for anything that cannot be undone.
+export function ConfirmButton(
+  { label, confirmLabel, disabled, onConfirm }: {
+    label: string;
+    confirmLabel: string;
+    disabled?: boolean;
+    onConfirm: () => void;
+  },
+) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return <Button disabled={disabled} onClick={() => setAsking(true)}>{label}</Button>;
+  }
+  return (
+    <span className="fd-actions">
+      <Button
+        variant="danger"
+        disabled={disabled}
+        autoFocus
+        onClick={() => {
+          setAsking(false);
+          onConfirm();
+        }}
+      >
+        {confirmLabel}
+      </Button>
+      <Button variant="quiet" onClick={() => setAsking(false)}>Cancel</Button>
+    </span>
+  );
+}
+
+export type Fact = [label: string, value: ReactNode];
+
+export function Facts({ facts }: { facts: Fact[] }) {
+  return (
+    <dl className="fd-facts">
+      {facts.filter(([, value]) => value !== null && value !== undefined && value !== "").map((
+        [label, value],
+      ) => (
+        <div key={label} style={{ display: "contents" }}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

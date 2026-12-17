@@ -1,278 +1,231 @@
 import { useEffect, useRef, useState } from "react";
+import { useApi, withProject } from "../lib/use-api.ts";
+import { useStoredState } from "../lib/use-stored-state.ts";
+import { Badge, Button, Empty, LoadError, Loading, PageHeader, Segmented } from "../ui/ui.tsx";
+import { LogList } from "./LogLine.tsx";
+import type { LogRecord } from "./LogLine.tsx";
 
-interface LogLine {
-  timestamp: string;
-  level: string;
-  body: string;
-  attributes: Record<string, unknown>;
-  traceId: string | null;
+const LEVELS = ["trace", "debug", "info", "warn", "error", "fatal"];
+const MAX_LIVE_LINES = 500;
+const MAX_RETRY_DELAY_MS = 30_000;
+
+type View = "live" | "search";
+type OnViewTrace = (traceId: string) => Promise<boolean>;
+
+interface TailLine {
+  id: number;
+  line: LogRecord;
 }
 
-const LEVEL_COLOR: Record<string, string> = {
-  trace: "var(--fg3)",
-  debug: "var(--fg3)",
-  info: "var(--teal)",
-  warn: "var(--amber)",
-  error: "var(--red)",
-  fatal: "var(--red)",
-};
-
-function LogRow(
-  { line, onSelectTrace }: { line: LogLine; onSelectTrace?: (traceId: string) => void },
-) {
+function LevelSelect({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "baseline",
-        gap: 10,
-        padding: "6px 14px",
-        borderBottom: "1px solid var(--line2)",
-        fontSize: 14,
-      }}
+    <select
+      className="fd-select"
+      aria-label="Level"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
     >
-      <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg3)", flex: "none" }}>
-        {line.timestamp}
-      </span>
-      <span
-        style={{
-          fontFamily: "var(--font-mono)",
-          color: LEVEL_COLOR[line.level] ?? "var(--fg2)",
-          flex: "none",
-          width: 48,
-          textTransform: "uppercase",
-        }}
-      >
-        {line.level}
-      </span>
-      <span style={{ flex: 1, minWidth: 0, wordBreak: "break-word" }}>{line.body}</span>
-      {line.traceId && onSelectTrace && (
-        <span
-          onClick={() => onSelectTrace(line.traceId!)}
-          style={{ cursor: "pointer", color: "var(--accent-text)", flex: "none", fontSize: 13 }}
-        >
-          trace →
-        </span>
-      )}
-    </div>
+      <option value="">All levels</option>
+      {LEVELS.map((level) => <option key={level} value={level}>{level}</option>)}
+    </select>
   );
 }
 
-function LiveTail(
-  { projectId, onSelectTrace }: {
-    projectId: string | null;
-    onSelectTrace?: (traceId: string) => void;
-  },
-) {
-  const [lines, setLines] = useState<LogLine[]>([]);
-  const [level, setLevel] = useState("");
-  const socketRef = useRef<WebSocket | null>(null);
+// The newest lines sent while this screen is open. Reconnects by itself, waiting longer each time.
+function useLiveTail(projectId: string | null) {
+  const [lines, setLines] = useState<TailLine[]>([]);
+  const [connected, setConnected] = useState(false);
+  const nextId = useRef(0);
 
   useEffect(() => {
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const params = projectId ? `?project=${projectId}` : "";
-    const socket = new WebSocket(
-      `${proto}//${location.host}/api/internal/v1/logs/live-tail${params}`,
-    );
-    socketRef.current = socket;
-    socket.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data) as { records: LogLine[] };
-        setLines((prev) => [...data.records, ...prev].slice(0, 500));
-      } catch {
-        // ignore a malformed frame
-      }
+    let socket: WebSocket;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = 1000;
+    let stopped = false;
+
+    const connect = () => {
+      const scheme = location.protocol === "https:" ? "wss:" : "ws:";
+      const path = withProject("/api/internal/v1/logs/live-tail", projectId);
+      socket = new WebSocket(`${scheme}//${location.host}${path}`);
+      socket.onopen = () => {
+        delay = 1000;
+        setConnected(true);
+      };
+      socket.onmessage = (event) => {
+        try {
+          const { records } = JSON.parse(event.data) as { records: LogRecord[] };
+          const added = records.map((line) => ({ id: nextId.current++, line }));
+          setLines((previous) => [...added, ...previous].slice(0, MAX_LIVE_LINES));
+        } catch {
+          // A malformed frame must not end the tail.
+        }
+      };
+      socket.onclose = () => {
+        if (stopped) return;
+        setConnected(false);
+        timer = setTimeout(connect, delay);
+        delay = Math.min(delay * 2, MAX_RETRY_DELAY_MS);
+      };
     };
-    return () => socket.close();
+
+    setLines([]);
+    connect();
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      socket.close();
+    };
   }, [projectId]);
 
-  const visible = level ? lines.filter((line) => line.level === level) : lines;
+  return { lines, connected };
+}
+
+function LiveTail(
+  { projectId, onViewTrace }: { projectId: string | null; onViewTrace: OnViewTrace },
+) {
+  const { lines, connected } = useLiveTail(projectId);
+  const [level, setLevel] = useState("");
+  // Lines keep arriving while paused; only the view stands still.
+  const [paused, setPaused] = useState<TailLine[] | null>(null);
+  const shown = (paused ?? lines).filter(({ line }) => !level || line.level === level);
 
   return (
-    <div>
-      <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        {["", "trace", "debug", "info", "warn", "error", "fatal"].map((lvl) => (
-          <span
-            key={lvl}
-            onClick={() => setLevel(lvl)}
-            style={{
-              cursor: "pointer",
-              padding: "3px 8px",
-              borderRadius: 4,
-              fontSize: 13,
-              background: level === lvl ? "var(--accent-soft)" : "var(--chip)",
-              color: level === lvl ? "var(--accent-text)" : "var(--fg2)",
+    <>
+      <div className="fd-toolbar" style={{ alignItems: "center" }}>
+        <LevelSelect value={level} onChange={setLevel} />
+        <Button onClick={() => setPaused(paused ? null : lines)}>
+          {paused ? "Resume" : "Pause"}
+        </Button>
+        <span role="status">
+          {paused
+            ? <Badge tone="warning" dot>Paused</Badge>
+            : connected
+            ? <Badge tone="success" dot>Connected</Badge>
+            : <Badge tone="warning" dot>Connecting…</Badge>}
+        </span>
+      </div>
+      {shown.length > 0
+        ? (
+          <LogList
+            lines={shown.map(({ line }) => line)}
+            keys={shown.map(({ id }) => id)}
+            onViewTrace={onViewTrace}
+          />
+        )
+        : (
+          <Empty
+            title="Waiting for log lines…"
+            body="New lines appear here as your app sends them. Earlier ones are in search."
+          />
+        )}
+    </>
+  );
+}
+
+interface LogPage {
+  lines: LogRecord[];
+  nextCursor: string | null;
+}
+
+function LogResults({ path, onViewTrace }: { path: string; onViewTrace: OnViewTrace }) {
+  const first = useApi<LogPage>(path);
+  const [more, setMore] = useState<LogRecord[]>([]);
+  const [cursor, setCursor] = useState<string | null | undefined>(undefined);
+  const next = useApi<LogPage>(
+    cursor ? `${path}${path.includes("?") ? "&" : "?"}cursor=${cursor}` : null,
+  );
+
+  if (first.loading) return <Loading rows={6} />;
+  if (!first.data) {
+    return first.error && <LoadError what="logs" error={first.error} onRetry={first.reload} />;
+  }
+  if (first.data.lines.length === 0) {
+    return <Empty title="No matching log lines" body="Try other words, or a different level." />;
+  }
+
+  const loaded = [...first.data.lines, ...more, ...(next.data?.lines ?? [])];
+  const following = next.data ? next.data.nextCursor : cursor ? cursor : first.data.nextCursor;
+  return (
+    <>
+      <LogList lines={loaded} onViewTrace={onViewTrace} />
+      {next.error && <LoadError what="more lines" error={next.error} onRetry={next.reload} />}
+      {following && !next.error && (
+        <div style={{ marginTop: 16, textAlign: "center" }}>
+          <Button
+            disabled={next.loading}
+            onClick={() => {
+              setMore([...more, ...(next.data?.lines ?? [])]);
+              setCursor(following);
             }}
           >
-            {lvl || "all"}
-          </span>
-        ))}
-      </div>
-      <div
-        style={{
-          border: "1px solid var(--line)",
-          background: "var(--panel)",
-          maxHeight: 480,
-          overflowY: "auto",
-        }}
-      >
-        {visible.length === 0
-          ? <p style={{ color: "var(--fg2)", fontSize: 15, padding: 14 }}>Waiting for log lines…</p>
-          : visible.map((line, i) => <LogRow key={i} line={line} onSelectTrace={onSelectTrace} />)}
-      </div>
-    </div>
+            {next.loading ? "Loading…" : "Show older lines"}
+          </Button>
+        </div>
+      )}
+    </>
   );
 }
 
 function Search(
-  { projectId, onSelectTrace }: {
-    projectId: string | null;
-    onSelectTrace?: (traceId: string) => void;
-  },
+  { projectId, onViewTrace }: { projectId: string | null; onViewTrace: OnViewTrace },
 ) {
-  const [q, setQ] = useState("");
+  const [text, setText] = useState("");
   const [level, setLevel] = useState("");
-  const [lines, setLines] = useState<LogLine[] | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [submitted, setSubmitted] = useState({ text: "", attempt: 0 });
 
-  const runSearch = () => {
-    setLoading(true);
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (level) params.set("level", level);
-    if (projectId) params.set("project", projectId);
-    fetch(`/api/internal/v1/logs/search?${params.toString()}`, { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() as Promise<{ lines: LogLine[] }> : null))
-      .then((data) => setLines(data?.lines ?? []))
-      .catch(() => setLines([]))
-      .finally(() => setLoading(false));
-  };
+  const params = new URLSearchParams();
+  if (submitted.text) params.set("q", submitted.text);
+  if (level) params.set("level", level);
+  const query = params.toString();
+  const path = withProject(`/logs/search${query ? `?${query}` : ""}`, projectId);
 
   return (
-    <div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+    <>
+      <form
+        role="search"
+        className="fd-toolbar"
+        onSubmit={(event) => {
+          event.preventDefault();
+          // Searching again for the same words looks for lines that arrived since.
+          setSubmitted({ text: text.trim(), attempt: submitted.attempt + 1 });
+        }}
+      >
         <input
+          type="search"
+          className="fd-input"
+          aria-label="Search log content"
           placeholder="Search log content…"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && runSearch()}
-          style={{
-            flex: 1,
-            minWidth: 0,
-            fontSize: 15,
-            padding: "6px 10px",
-            background: "var(--code-bg)",
-            border: "1px solid var(--line2)",
-            borderRadius: 4,
-            color: "var(--fg)",
-          }}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
         />
-        <select
-          value={level}
-          onChange={(e) => setLevel(e.target.value)}
-          style={{
-            fontSize: 15,
-            padding: "6px 10px",
-            background: "var(--code-bg)",
-            border: "1px solid var(--line2)",
-            borderRadius: 4,
-            color: "var(--fg)",
-          }}
-        >
-          {
-            /* issues/38 — <option> ignores the <select>'s own color/background, falling back to
-              native (light) popup styling unless styled explicitly here too. */
-          }
-          {["", "trace", "debug", "info", "warn", "error", "fatal"].map((lvl) => (
-            <option
-              key={lvl}
-              value={lvl}
-              style={{ background: "var(--code-bg)", color: "var(--fg)" }}
-            >
-              {lvl || "All levels"}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={runSearch}
-          style={{
-            fontSize: 15,
-            padding: "6px 14px",
-            background: "var(--accent)",
-            color: "var(--accent-fg)",
-            border: "none",
-            borderRadius: 4,
-            cursor: "pointer",
-            fontWeight: 600,
-          }}
-        >
-          Search
-        </button>
-      </div>
-
-      {loading
-        ? null
-        : lines === null
-        ? <p style={{ color: "var(--fg2)", fontSize: 15 }}>Enter a query and search.</p>
-        : lines.length === 0
-        ? <p style={{ color: "var(--fg2)", fontSize: 15 }}>No matching log lines.</p>
-        : (
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
-            {lines.map((line, i) => <LogRow key={i} line={line} onSelectTrace={onSelectTrace} />)}
-          </div>
-        )}
-    </div>
+        <LevelSelect value={level} onChange={setLevel} />
+        <Button type="submit" variant="primary">Search</Button>
+      </form>
+      <LogResults key={`${path} ${submitted.attempt}`} path={path} onViewTrace={onViewTrace} />
+    </>
   );
 }
 
-export interface LogsScreenProps {
-  projectId: string | null;
-  onSelectTrace?: (traceId: string) => void;
-}
-
-export function LogsScreen({ projectId, onSelectTrace }: LogsScreenProps) {
-  const [tab, setTab] = useState<"live" | "search">("live");
-
+export function LogsScreen(
+  { projectId, onViewTrace }: { projectId: string | null; onViewTrace: OnViewTrace },
+) {
+  const [view, setView] = useStoredState<View>("flightdeck.logs.view", "live");
   return (
     <div>
-      <h1
-        style={{
-          fontFamily: "var(--font-display)",
-          fontSize: 28,
-          fontWeight: 600,
-          margin: "0 0 20px",
-        }}
-      >
-        Logs
-      </h1>
-
-      <div style={{ display: "flex", gap: 16, marginBottom: 16, fontSize: 15 }}>
-        <span
-          onClick={() => setTab("live")}
-          style={{
-            cursor: "pointer",
-            color: tab === "live" ? "var(--accent-text)" : "var(--fg2)",
-            fontWeight: tab === "live" ? 600 : 400,
-          }}
-        >
-          Live tail
-        </span>
-        <span
-          onClick={() => setTab("search")}
-          style={{
-            cursor: "pointer",
-            color: tab === "search" ? "var(--accent-text)" : "var(--fg2)",
-            fontWeight: tab === "search" ? 600 : 400,
-          }}
-        >
-          Search
-        </span>
-      </div>
-
-      {tab === "live"
-        ? <LiveTail projectId={projectId} onSelectTrace={onSelectTrace} />
-        : <Search projectId={projectId} onSelectTrace={onSelectTrace} />}
+      <PageHeader
+        title="Logs"
+        actions={
+          <Segmented
+            label="View"
+            options={[{ value: "live", label: "Live tail" }, { value: "search", label: "Search" }]}
+            value={view}
+            onChange={setView}
+          />
+        }
+      />
+      {view === "search"
+        ? <Search projectId={projectId} onViewTrace={onViewTrace} />
+        : <LiveTail projectId={projectId} onViewTrace={onViewTrace} />}
     </div>
   );
 }

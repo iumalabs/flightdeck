@@ -216,8 +216,8 @@ test("selecting an uptime check updates the URL and survives reload", async ({ b
 
   const uniqueName = `e2e-deeplink-uptime-${crypto.randomUUID().slice(0, 8)}`;
   await page.getByText("Uptime", { exact: true }).click();
-  await expect(page.getByText("Add a check")).toBeVisible();
-  await page.getByPlaceholder("Name").fill(uniqueName);
+  await page.getByRole("button", { name: "Add a check" }).click();
+  await page.getByLabel("Name").fill(uniqueName);
   await page.getByPlaceholder("https://example.com", { exact: false }).fill("http://127.0.0.1:1");
   await page.getByRole("button", { name: "Add check" }).click();
 

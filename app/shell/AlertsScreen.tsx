@@ -1,110 +1,53 @@
-import { useEffect, useState } from "react";
-import { EmptyState } from "../components/EmptyState.tsx";
+import { useApi, withProject } from "../lib/use-api.ts";
+import { Link } from "../lib/navigation.tsx";
+import { Empty, LoadError, Loading, PageHeader } from "../ui/ui.tsx";
+import { IncidentStatus, IncidentTime } from "./CheckDetailScreen.tsx";
+import type { Incident } from "./CheckDetailScreen.tsx";
+import { pathFor } from "./paths.ts";
 
-interface Incident {
-  id: string;
-  checkId: string;
-  checkName: string;
-  openedAt: string;
-  resolvedAt: string | null;
-}
+type CheckIncident = Incident & { checkId: string; checkName: string };
 
-export interface AlertsScreenProps {
-  projectId: string | null;
-  onSelectCheck: (id: string) => void;
-}
+export function AlertsScreen({ projectId }: { projectId: string | null }) {
+  const request = useApi<{ incidents: CheckIncident[] }>(withProject("/incidents", projectId));
+  const incidents = request.data?.incidents ?? [];
 
-export function AlertsScreen({ projectId, onSelectCheck }: AlertsScreenProps) {
-  const [loading, setLoading] = useState(true);
-  const [incidents, setIncidents] = useState<Incident[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const params = projectId ? `?project=${projectId}` : "";
-    fetch(`/api/internal/v1/incidents${params}`, { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() as Promise<{ incidents: Incident[] }> : null))
-      .then((data) => {
-        if (!cancelled) setIncidents(data?.incidents ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setIncidents([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
+  const renderList = () => {
+    if (request.loading) return <Loading rows={4} />;
+    if (request.error) {
+      return <LoadError what="incidents" error={request.error} onRetry={request.reload} />;
+    }
+    if (incidents.length === 0) {
+      return (
+        <Empty
+          title="No incidents yet"
+          body="An incident opens when an uptime check keeps failing, and resolves by itself when it recovers."
+          action={<Link href={pathFor("uptime")}>See uptime checks</Link>}
+        />
+      );
+    }
+    return (
+      <ul className="fd-card fd-list">
+        {incidents.map((incident) => (
+          <li key={incident.id} className="fd-row">
+            <Link href={pathFor("uptime", incident.checkId)} className="fd-list-link">
+              <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{incident.checkName}</div>
+              <div className="fd-issue-meta">
+                <IncidentStatus incident={incident} />
+                <span>
+                  <IncidentTime incident={incident} />
+                </span>
+              </div>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
+  };
 
   return (
     <div>
-      <h1
-        style={{
-          fontFamily: "var(--font-display)",
-          fontSize: 28,
-          fontWeight: 600,
-          margin: "0 0 20px",
-        }}
-      >
-        Alerts
-      </h1>
-
-      {loading
-        ? null
-        : incidents && incidents.length > 0
-        ? (
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
-            {incidents.map((incident) => (
-              <div
-                key={incident.id}
-                onClick={() => onSelectCheck(incident.checkId)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onSelectCheck(incident.checkId);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: "12px 16px",
-                  borderBottom: "1px solid var(--line2)",
-                  cursor: "pointer",
-                  fontSize: 15,
-                }}
-              >
-                <span
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: "50%",
-                    flex: "none",
-                    background: incident.resolvedAt ? "var(--fg3)" : "var(--red)",
-                  }}
-                />
-                <span style={{ flex: 1, fontFamily: "var(--font-mono)" }}>
-                  {incident.checkName}
-                </span>
-                <span
-                  style={{ color: incident.resolvedAt ? "var(--fg2)" : "var(--red)", fontSize: 14 }}
-                >
-                  {incident.resolvedAt ? "resolved" : "open"}
-                </span>
-                <span style={{ color: "var(--fg3)", fontSize: 14 }}>{incident.openedAt}</span>
-              </div>
-            ))}
-          </div>
-        )
-        : (
-          <EmptyState
-            title="No incidents yet"
-            body="Incidents will show up here when one of your uptime checks crosses its failure threshold — and clear automatically once it recovers."
-          />
-        )}
+      <PageHeader title="Alerts" subtitle="Incidents found by your uptime checks" />
+      {renderList()}
     </div>
   );
 }

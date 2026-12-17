@@ -1,18 +1,13 @@
-import { useEffect, useState } from "react";
 import { layoutWaterfall } from "../../worker/modules/ingest/waterfall-layout.ts";
 import type { LayoutSpan, RawSpan } from "../../worker/modules/ingest/waterfall-layout.ts";
-
-interface LinkedError {
-  issueId: string;
-  title: string;
-  level: string;
-}
-
-interface LinkedLog {
-  timestamp: string;
-  level: string;
-  body: string;
-}
+import { useApi, withProject } from "../lib/use-api.ts";
+import { Link } from "../lib/navigation.tsx";
+import { formatDuration } from "../lib/format.ts";
+import { Empty, LevelBadge, PageHeader, Section, TimeAgo } from "../ui/ui.tsx";
+import { DetailPage } from "./DetailPage.tsx";
+import { LogList } from "./LogLine.tsx";
+import type { LogRecord } from "./LogLine.tsx";
+import { pathFor } from "./paths.ts";
 
 interface TransactionDetail {
   id: string;
@@ -23,265 +18,115 @@ interface TransactionDetail {
   startedAt: string;
   startTimestamp: number;
   spans: RawSpan[];
-  linkedErrors: LinkedError[];
-  logs: LinkedLog[];
+  linkedErrors: { issueId: string; title: string; level: string }[];
+  logs: LogRecord[];
 }
 
-// A lightweight runtime shape guard on just the fields layoutWaterfall()/computeDepths() actually
-// read (plus the top-level fields used to derive transactionEnd) — not a full schema validator
-// (overkill for this), but enough that a future field-name mismatch between this screen and
-// contracts/traces-internal-api.md (the bug behind GitHub issue #79) fails loudly as "Transaction
-// not found" instead of silently rendering NaN-positioned bars. `res.json() as
-// Promise<TransactionDetail>` alone is compile-time-only and can't catch that class of bug.
-function isValidTransactionDetail(data: unknown): data is TransactionDetail {
-  if (!data || typeof data !== "object") return false;
-  const d = data as Record<string, unknown>;
-  if (typeof d.startTimestamp !== "number" || typeof d.durationMs !== "number") return false;
-  if (!Array.isArray(d.spans)) return false;
-  return d.spans.every((span) => {
-    if (!span || typeof span !== "object") return false;
-    const s = span as Record<string, unknown>;
-    return typeof s.spanId === "string" && typeof s.startTimestamp === "number" &&
-      typeof s.timestamp === "number";
-  });
+// The response type is a compile-time claim. This checks the fields the waterfall geometry reads, so
+// that a renamed field is reported instead of drawing bars at NaN (issue #79).
+function canDraw(data: TransactionDetail): boolean {
+  return typeof data.startTimestamp === "number" && typeof data.durationMs === "number" &&
+    Array.isArray(data.spans) &&
+    data.spans.every((span) =>
+      typeof span?.spanId === "string" && typeof span.startTimestamp === "number" &&
+      typeof span.timestamp === "number"
+    );
 }
-
-export interface TraceDetailScreenProps {
-  transactionId: string;
-  projectId: string | null;
-  onBack: () => void;
-  onSelectIssue: (id: string) => void;
-}
-
-const LEVEL_COLOR: Record<string, string> = {
-  error: "var(--red)",
-  warning: "var(--amber)",
-  info: "var(--teal)",
-};
 
 export function TraceDetailScreen(
-  { transactionId, projectId, onBack, onSelectIssue }: TraceDetailScreenProps,
+  { transactionId, projectId }: { transactionId: string; projectId: string | null },
 ) {
-  const [loading, setLoading] = useState(true);
-  const [transaction, setTransaction] = useState<TransactionDetail | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    const params = projectId ? `?project=${projectId}` : "";
-    fetch(`/api/internal/v1/traces/${transactionId}${params}`, { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled) setTransaction(isValidTransactionDetail(data) ? data : null);
-      })
-      .catch(() => {
-        if (!cancelled) setTransaction(null);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [transactionId, projectId]);
-
-  if (loading) return null;
-
-  if (!transaction) {
-    return (
-      <div>
-        <span
-          onClick={onBack}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              onBack();
-            }
-          }}
-          role="button"
-          tabIndex={0}
-          style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
-        >
-          ← Back to Traces
-        </span>
-        <p style={{ color: "var(--fg2)", marginTop: 16 }}>Transaction not found.</p>
-      </div>
-    );
-  }
-
-  const transactionEnd = transaction.startTimestamp + transaction.durationMs / 1000;
-  const laidOut: LayoutSpan[] = layoutWaterfall(
-    transaction.startTimestamp,
-    transactionEnd,
-    transaction.spans,
+  const request = useApi<TransactionDetail>(
+    withProject(`/traces/${encodeURIComponent(transactionId)}`, projectId),
   );
-
   return (
-    <div>
-      <span
-        onClick={onBack}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onBack();
-          }
-        }}
-        role="button"
-        tabIndex={0}
-        style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
-      >
-        ← Back to Traces
-      </span>
-      <h1
-        style={{
-          fontFamily: "var(--font-display)",
-          fontSize: 28,
-          fontWeight: 600,
-          margin: "12px 0 4px",
-        }}
-      >
-        {transaction.name}
-      </h1>
+    <DetailPage screen="traces" back="Traces" what="trace" request={request}>
+      {(trace) =>
+        canDraw(trace)
+          ? <TraceBody trace={trace} />
+          : <Empty title="Couldn't read this trace" body="Its data has an unexpected format." />}
+    </DetailPage>
+  );
+}
+
+function TraceBody({ trace }: { trace: TransactionDetail }) {
+  const spans = layoutWaterfall(
+    trace.startTimestamp,
+    trace.startTimestamp + trace.durationMs / 1000,
+    trace.spans,
+  );
+  return (
+    <>
+      <PageHeader
+        title={trace.name}
+        subtitle={
+          <>
+            {trace.op && <span className="fd-mono">{trace.op} ·</span>}{" "}
+            {formatDuration(trace.durationMs)} · <TimeAgo value={trace.startedAt} />
+          </>
+        }
+      />
+      {trace.linkedErrors.length > 0 && (
+        <Section title="Errors during this trace">
+          <ul className="fd-card fd-list">
+            {trace.linkedErrors.map((error) => (
+              <li key={error.issueId} className="fd-row">
+                <Link href={pathFor("issues", error.issueId)} className="fd-list-link">
+                  <div style={{ fontWeight: 600, overflowWrap: "anywhere" }}>{error.title}</div>
+                  <div className="fd-issue-meta">
+                    <LevelBadge level={error.level} />
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      <Section title="Waterfall">
+        {spans.length === 0
+          ? <p className="fd-muted">This trace recorded no spans of its own.</p>
+          : (
+            <ul className="fd-card fd-list">
+              {spans.map((span) => <SpanRow key={span.spanId} span={span} />)}
+            </ul>
+          )}
+      </Section>
+      {trace.logs.length > 0 && (
+        <Section title="Logs during this trace">
+          <LogList lines={trace.logs} />
+        </Section>
+      )}
+    </>
+  );
+}
+
+// Deep trees keep some room for the name.
+const MAX_INDENT = 8;
+
+function SpanRow({ span }: { span: LayoutSpan }) {
+  const failed = Boolean(span.status && span.status !== "ok");
+  return (
+    <li className={`fd-row fd-span${failed ? " fd-span-failed" : ""}`}>
       <div
-        style={{
-          fontFamily: "var(--font-mono)",
-          fontSize: 14,
-          color: "var(--fg3)",
-          marginBottom: 20,
-        }}
+        className="fd-truncate"
+        style={{ paddingLeft: Math.min(span.depth - 1, MAX_INDENT) * 14 }}
+        title={span.description ?? undefined}
       >
-        {transaction.op ?? "—"} · {transaction.durationMs}ms · {transaction.startedAt}
+        <span className="fd-mono fd-muted">{span.op ?? "span"}</span>{" "}
+        {span.description && <span className="fd-mono">{span.description}</span>}
       </div>
-
-      {transaction.linkedErrors.length > 0 && (
-        <div style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>
-            Errors during this trace
-          </div>
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
-            {transaction.linkedErrors.map((err) => (
-              <div
-                key={err.issueId}
-                onClick={() => onSelectIssue(err.issueId)}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: "10px 14px",
-                  borderBottom: "1px solid var(--line2)",
-                  cursor: "pointer",
-                  fontSize: 15,
-                }}
-              >
-                <span
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: "50%",
-                    flex: "none",
-                    background: LEVEL_COLOR[err.level] ?? "var(--fg3)",
-                  }}
-                />
-                <span style={{ fontFamily: "var(--font-mono)" }}>{err.title}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {transaction.logs.length > 0 && (
-        <div style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>
-            Logs during this trace
-          </div>
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
-            {transaction.logs.map((log, i) => (
-              <div
-                key={i}
-                style={{
-                  display: "flex",
-                  gap: 10,
-                  padding: "8px 14px",
-                  borderBottom: "1px solid var(--line2)",
-                  fontSize: 14,
-                }}
-              >
-                <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg3)" }}>
-                  {log.timestamp}
-                </span>
-                <span
-                  style={{
-                    fontFamily: "var(--font-mono)",
-                    color: "var(--fg2)",
-                    textTransform: "uppercase",
-                    width: 44,
-                  }}
-                >
-                  {log.level}
-                </span>
-                <span style={{ flex: 1 }}>{log.body}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>Waterfall</div>
-      {laidOut.length === 0
-        ? (
-          <p style={{ color: "var(--fg2)", fontSize: 15 }}>
-            This transaction recorded no spans of its own.
-          </p>
-        )
-        : (
-          <div style={{ border: "1px solid var(--line)", background: "var(--panel)", padding: 14 }}>
-            {laidOut.map((span) => (
-              <div
-                key={span.spanId}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  padding: "6px 0",
-                  paddingLeft: (span.depth - 1) * 16,
-                }}
-              >
-                <span
-                  style={{
-                    width: 220,
-                    flex: "none",
-                    fontFamily: "var(--font-mono)",
-                    fontSize: 13,
-                    color: "var(--fg2)",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    paddingRight: 12,
-                  }}
-                  title={span.description ?? span.op ?? ""}
-                >
-                  {span.op ?? "span"}
-                  {span.description ? ` · ${span.description}` : ""}
-                </span>
-                <span style={{ flex: 1, position: "relative", height: 16 }}>
-                  <span
-                    style={{
-                      position: "absolute",
-                      left: `${span.leftPercent}%`,
-                      width: `${span.widthPercent}%`,
-                      height: "100%",
-                      borderRadius: 3,
-                      background: span.status && span.status !== "ok"
-                        ? "var(--red)"
-                        : "var(--accent)",
-                      opacity: 0.85,
-                    }}
-                    title={`${Math.round((span.timestamp - span.startTimestamp) * 1000)}ms`}
-                  />
-                </span>
-              </div>
-            ))}
-          </div>
+      <div className="fd-span-track" aria-hidden="true">
+        <div
+          className="fd-span-bar"
+          style={{ left: `${span.leftPercent}%`, width: `${span.widthPercent}%` }}
+        />
+      </div>
+      <div className="fd-num" style={{ textAlign: "right", fontSize: 14 }}>
+        {formatDuration((span.timestamp - span.startTimestamp) * 1000)}
+        {failed && (
+          <div className="fd-tone-danger" style={{ overflowWrap: "anywhere" }}>{span.status}</div>
         )}
-    </div>
+      </div>
+    </li>
   );
 }

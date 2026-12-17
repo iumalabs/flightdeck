@@ -21,7 +21,7 @@ import { ReleasesScreen } from "./ReleasesScreen.tsx";
 import { ReleaseDetailScreen } from "./ReleaseDetailScreen.tsx";
 import { UptimeScreen } from "./UptimeScreen.tsx";
 import { CheckDetailScreen } from "./CheckDetailScreen.tsx";
-import { FeedbackScreen } from "./FeedbackScreen.tsx";
+import { FeedbackDetailScreen, FeedbackScreen } from "./FeedbackScreen.tsx";
 import { AlertsScreen } from "./AlertsScreen.tsx";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 import { TelegramSettings } from "./TelegramSettings.tsx";
@@ -126,9 +126,6 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [menuOpen]);
 
-  const open = (target: Screen) => (id: string) => navigate(pathFor(target, id));
-  const openIssue = open("issues");
-
   // Issues and log lines carry a raw trace_id, while trace pages are addressed by transaction id.
   // Resolves to false when that trace is not stored (not sampled, or past retention).
   const openTrace = async (traceId: string): Promise<boolean> => {
@@ -177,50 +174,24 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
           : <IssuesScreen projectId={projectId} />;
       case "traces":
         return detailId
-          ? (
-            <TraceDetailScreen
-              transactionId={detailId}
-              projectId={projectId}
-              onBack={() => navigate(pathFor("traces"))}
-              onSelectIssue={openIssue}
-            />
-          )
-          : <TracesScreen projectId={projectId} onSelectTransaction={open("traces")} />;
+          ? <TraceDetailScreen transactionId={detailId} projectId={projectId} />
+          : <TracesScreen projectId={projectId} />;
       case "logs":
-        return <LogsScreen projectId={projectId} onSelectTrace={openTrace} />;
+        return <LogsScreen projectId={projectId} onViewTrace={openTrace} />;
       case "releases":
         return detailId
-          ? (
-            <ReleaseDetailScreen
-              releaseId={detailId}
-              projectId={projectId}
-              onBack={() => navigate(pathFor("releases"))}
-              onSelectIssue={openIssue}
-            />
-          )
-          : <ReleasesScreen projectId={projectId} onSelectRelease={open("releases")} />;
+          ? <ReleaseDetailScreen releaseId={detailId} projectId={projectId} />
+          : <ReleasesScreen projectId={projectId} />;
       case "uptime":
         return detailId
-          ? (
-            <CheckDetailScreen
-              checkId={detailId}
-              projectId={projectId}
-              onBack={() => navigate(pathFor("uptime"))}
-            />
-          )
-          : <UptimeScreen projectId={projectId} onSelectCheck={open("uptime")} />;
+          ? <CheckDetailScreen checkId={detailId} projectId={projectId} />
+          : <UptimeScreen projectId={projectId} />;
       case "feedback":
-        return (
-          <FeedbackScreen
-            projectId={projectId}
-            selectedFeedbackId={detailId}
-            onSelectFeedback={open("feedback")}
-            onBackToFeedback={() => navigate(pathFor("feedback"))}
-            onSelectIssue={openIssue}
-          />
-        );
+        return detailId
+          ? <FeedbackDetailScreen feedbackId={detailId} projectId={projectId} />
+          : <FeedbackScreen projectId={projectId} />;
       case "alerts":
-        return <AlertsScreen projectId={projectId} onSelectCheck={open("uptime")} />;
+        return <AlertsScreen projectId={projectId} />;
       case "settings":
         return (
           <>

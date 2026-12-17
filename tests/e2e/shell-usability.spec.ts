@@ -120,6 +120,35 @@ test("a failed request is shown as an error that can be retried, not as an empty
   await page.context().close();
 });
 
+test("every list and detail page reports a failed request instead of looking empty", async ({ browser, baseURL }) => {
+  const page = await signedInPage(browser, baseURL!);
+  await page.route(
+    /\/api\/internal\/v1\/(traces|logs|releases|checks|feedback|incidents)/,
+    (route) => route.fulfill({ status: 500 }),
+  );
+  for (
+    const path of [
+      "traces",
+      "traces/x",
+      "releases",
+      "releases/x",
+      "uptime",
+      "uptime/x",
+      "feedback",
+      "feedback/x",
+      "alerts",
+    ]
+  ) {
+    await page.goto(`/web-app/${path}`);
+    await expect(page.getByText(/^Couldn't load/), path).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  }
+  await page.goto("/web-app/logs");
+  await page.getByText("Search", { exact: true }).click();
+  await expect(page.getByText("Couldn't load logs")).toBeVisible();
+  await page.context().close();
+});
+
 test("the chosen theme is kept and leaves the marketing site dark", async ({ browser, baseURL }) => {
   const page = await signedInPage(browser, baseURL!, { colorScheme: "dark" });
   await page.goto("/web-app");

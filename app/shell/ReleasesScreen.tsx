@@ -1,5 +1,8 @@
-import { useEffect, useState } from "react";
-import { EmptyState } from "../components/EmptyState.tsx";
+import { useApi, withProject } from "../lib/use-api.ts";
+import { Link } from "../lib/navigation.tsx";
+import { formatCount, formatPercent, plural } from "../lib/format.ts";
+import { Badge, Empty, LoadError, Loading, PageHeader, TimeAgo } from "../ui/ui.tsx";
+import { pathFor } from "./paths.ts";
 
 interface Release {
   id: string;
@@ -11,132 +14,78 @@ interface Release {
   deployCount: number;
 }
 
-function formatPercent(value: number | null): string {
-  return value === null ? "—" : `${value.toFixed(1)}%`;
-}
+export function ReleasesScreen({ projectId }: { projectId: string | null }) {
+  const request = useApi<{ releases: Release[] }>(withProject("/releases", projectId));
+  const releases = request.data?.releases ?? [];
 
-export interface ReleasesScreenProps {
-  projectId: string | null;
-  onSelectRelease: (id: string) => void;
-}
-
-export function ReleasesScreen({ projectId, onSelectRelease }: ReleasesScreenProps) {
-  const [loading, setLoading] = useState(true);
-  const [releases, setReleases] = useState<Release[] | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const params = projectId ? `?project=${projectId}` : "";
-    fetch(`/api/internal/v1/releases${params}`, { credentials: "same-origin" })
-      .then((res) => (res.ok ? res.json() as Promise<{ releases: Release[] }> : null))
-      .then((data) => {
-        if (!cancelled) setReleases(data?.releases ?? []);
-      })
-      .catch(() => {
-        if (!cancelled) setReleases([]);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
+  const renderList = () => {
+    if (request.loading) return <Loading rows={6} />;
+    if (request.error) {
+      return <LoadError what="releases" error={request.error} onRetry={request.reload} />;
+    }
+    if (releases.length === 0) {
+      return (
+        <Empty
+          title="No releases yet"
+          body="Create a release with sentry-cli, or turn on session tracking in your SDK, to compare versions by adoption and crash-free rate."
+          action={<Link href={pathFor("settings")}>Get a sentry-cli token</Link>}
+        />
+      );
+    }
+    return (
+      <div className="fd-card fd-table-card">
+        <table className="fd-table">
+          <thead>
+            <tr>
+              <th scope="col">Version</th>
+              <th scope="col" className="fd-num">Adoption</th>
+              <th scope="col" className="fd-num">Crash-free sessions</th>
+              <th scope="col" className="fd-num">Crash-free users</th>
+              <th scope="col" className="fd-num">Deploys</th>
+            </tr>
+          </thead>
+          <tbody>
+            {releases.map((release) => (
+              <tr key={release.id}>
+                <td>
+                  <Link href={pathFor("releases", release.id)} className="fd-row-link fd-mono">
+                    {release.version}
+                  </Link>
+                  <div className="fd-muted">
+                    {release.dateReleased
+                      ? (
+                        <>
+                          Released <TimeAgo value={release.dateReleased} />
+                        </>
+                      )
+                      : <Badge>Not finalized</Badge>}
+                  </div>
+                </td>
+                <td className="fd-num" data-label="Adoption">
+                  {formatPercent(release.adoptionPercent)}
+                </td>
+                <td className="fd-num" data-label="Crash-free sessions">
+                  {formatPercent(release.crashFreeSessionRate)}
+                </td>
+                <td className="fd-num" data-label="Crash-free users">
+                  {formatPercent(release.crashFreeUserRate)}
+                </td>
+                <td className="fd-num" data-label="Deploys">{formatCount(release.deployCount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  };
 
   return (
     <div>
-      <h1
-        style={{
-          fontFamily: "var(--font-display)",
-          fontSize: 28,
-          fontWeight: 600,
-          margin: "0 0 20px",
-        }}
-      >
-        Releases
-      </h1>
-
-      {loading
-        ? null
-        : releases && releases.length > 0
-        ? (
-          <div className="fd-card" style={{ overflowX: "auto" }}>
-            <div style={{ minWidth: 640 }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: "8px 16px",
-                  borderBottom: "1px solid var(--line2)",
-                  fontSize: 13,
-                  color: "var(--fg3)",
-                  textTransform: "uppercase",
-                  letterSpacing: ".08em",
-                }}
-              >
-                <span style={{ flex: 1 }}>Version</span>
-                <span style={{ width: 90, textAlign: "right" }}>Adoption</span>
-                <span style={{ width: 110, textAlign: "right" }}>Crash-free sessions</span>
-                <span style={{ width: 100, textAlign: "right" }}>Crash-free users</span>
-                <span style={{ width: 70, textAlign: "right" }}>Deploys</span>
-              </div>
-              {releases.map((release) => (
-                <div
-                  key={release.id}
-                  onClick={() => onSelectRelease(release.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onSelectRelease(release.id);
-                    }
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    padding: "12px 16px",
-                    borderBottom: "1px solid var(--line2)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <span
-                    style={{ flex: 1, minWidth: 0, fontFamily: "var(--font-mono)", fontSize: 15 }}
-                  >
-                    {release.version}
-                    {!release.dateReleased && (
-                      <span style={{ color: "var(--fg3)", fontSize: 13, marginLeft: 8 }}>
-                        unfinalized
-                      </span>
-                    )}
-                  </span>
-                  <span style={{ width: 90, textAlign: "right", fontSize: 14 }}>
-                    {formatPercent(release.adoptionPercent)}
-                  </span>
-                  <span style={{ width: 110, textAlign: "right", fontSize: 14 }}>
-                    {formatPercent(release.crashFreeSessionRate)}
-                  </span>
-                  <span style={{ width: 100, textAlign: "right", fontSize: 14 }}>
-                    {formatPercent(release.crashFreeUserRate)}
-                  </span>
-                  <span
-                    style={{ width: 70, textAlign: "right", fontSize: 14, color: "var(--fg3)" }}
-                  >
-                    {release.deployCount}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )
-        : (
-          <EmptyState
-            title="No releases yet"
-            body="Tell FlightDeck about a deploy and adoption, crash-free rate and regressions will show up here."
-          />
-        )}
+      <PageHeader
+        title="Releases"
+        subtitle={releases.length > 0 ? plural(releases.length, "release") : undefined}
+      />
+      {renderList()}
     </div>
   );
 }
