@@ -211,7 +211,7 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
           }}
           role="button"
           tabIndex={0}
-          style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 13 }}
+          style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
         >
           ← Back to Uptime
         </span>
@@ -232,14 +232,14 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
         }}
         role="button"
         tabIndex={0}
-        style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 13 }}
+        style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
       >
         ← Back to Uptime
       </span>
       <h1
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: 22,
+          fontSize: 28,
           fontWeight: 600,
           margin: "12px 0 4px",
         }}
@@ -249,7 +249,7 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
       <div
         style={{
           fontFamily: "var(--font-mono)",
-          fontSize: 12.5,
+          fontSize: 14,
           color: "var(--fg3)",
           marginBottom: 20,
         }}
@@ -268,7 +268,7 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
           {triggering ? "Testing…" : "Test this check now"}
         </button>
         {lastTrigger && (
-          <span style={{ fontSize: 12.5, color: "var(--fg2)" }}>
+          <span style={{ fontSize: 14, color: "var(--fg2)" }}>
             {lastTrigger.status} — {lastTrigger.detail ?? "no detail"}
             {lastTrigger.incidentOpened && " · incident opened"}
             {lastTrigger.incidentResolved && " · incident resolved"}
@@ -288,7 +288,7 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
           gap: 10,
         }}
       >
-        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>Check settings</div>
+        <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 2 }}>Check settings</div>
 
         <label style={labelStyle}>
           Name
@@ -358,8 +358,8 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
           <button type="button" onClick={saveDetails} disabled={saving} style={buttonStyle}>
             {saving ? "Saving…" : "Save changes"}
           </button>
-          {saved && <span style={{ fontSize: 12.5, color: "var(--accent)" }}>Saved.</span>}
-          {saveError && <span style={{ fontSize: 12.5, color: "#FF4D4D" }}>{saveError}</span>}
+          {saved && <span style={{ fontSize: 14, color: "var(--accent-text)" }}>Saved.</span>}
+          {saveError && <span style={{ fontSize: 14, color: "var(--red)" }}>{saveError}</span>}
         </div>
       </div>
 
@@ -375,9 +375,9 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
           gap: 10,
         }}
       >
-        <div style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>
+        <div style={{ fontSize: 15, fontWeight: 600, flex: 1 }}>
           Delete this check
-          <div style={{ fontWeight: 400, fontSize: 12.5, color: "var(--fg2)", marginTop: 2 }}>
+          <div style={{ fontWeight: 400, fontSize: 14, color: "var(--fg2)", marginTop: 2 }}>
             Removes the check along with its run history and incidents. This cannot be undone.
           </div>
         </div>
@@ -411,12 +411,12 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
               Delete check
             </button>
           )}
-        {deleteError && <span style={{ fontSize: 12.5, color: "#FF4D4D" }}>{deleteError}</span>}
+        {deleteError && <span style={{ fontSize: 14, color: "var(--red)" }}>{deleteError}</span>}
       </div>
 
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Incidents</div>
+      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>Incidents</div>
       {check.incidents.length === 0
-        ? <p style={{ color: "var(--fg2)", fontSize: 13, marginBottom: 24 }}>No incidents yet.</p>
+        ? <p style={{ color: "var(--fg2)", fontSize: 15, marginBottom: 24 }}>No incidents yet.</p>
         : (
           <div
             style={{
@@ -433,10 +433,10 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
                   gap: 12,
                   padding: "10px 14px",
                   borderBottom: "1px solid var(--line2)",
-                  fontSize: 12.5,
+                  fontSize: 14,
                 }}
               >
-                <span style={{ color: incident.resolvedAt ? "var(--fg2)" : "#FF4D4D" }}>
+                <span style={{ color: incident.resolvedAt ? "var(--fg2)" : "var(--red)" }}>
                   {incident.resolvedAt ? "resolved" : "open"}
                 </span>
                 <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg3)" }}>
@@ -448,9 +448,9 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
           </div>
         )}
 
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Recent runs</div>
+      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>Recent runs</div>
       {check.recentRuns.length === 0
-        ? <p style={{ color: "var(--fg2)", fontSize: 13 }}>No runs recorded yet.</p>
+        ? <p style={{ color: "var(--fg2)", fontSize: 15 }}>No runs recorded yet.</p>
         : (
           <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
             {check.recentRuns.map((run, i) => (
@@ -461,10 +461,12 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
                   gap: 12,
                   padding: "8px 14px",
                   borderBottom: "1px solid var(--line2)",
-                  fontSize: 12.5,
+                  fontSize: 14,
                 }}
               >
-                <span style={{ color: run.succeeded ? "var(--accent)" : "#FF4D4D", width: 60 }}>
+                <span
+                  style={{ color: run.succeeded ? "var(--accent-text)" : "var(--red)", width: 60 }}
+                >
                   {run.succeeded ? "up" : "down"}
                 </span>
                 <span style={{ color: "var(--fg3)", width: 80 }}>{run.trigger}</span>
@@ -484,10 +486,10 @@ export function CheckDetailScreen({ checkId, projectId, onBack }: CheckDetailScr
 }
 
 const buttonStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: 15,
   padding: "6px 10px",
   background: "var(--accent)",
-  color: "#0A0F0A",
+  color: "var(--accent-fg)",
   border: "none",
   borderRadius: 4,
   cursor: "pointer",
@@ -495,7 +497,7 @@ const buttonStyle: React.CSSProperties = {
 };
 
 const secondaryButtonStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: 15,
   padding: "6px 10px",
   background: "transparent",
   color: "var(--fg2)",
@@ -505,10 +507,10 @@ const secondaryButtonStyle: React.CSSProperties = {
 };
 
 const dangerButtonStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: 15,
   padding: "6px 10px",
-  background: "#FF4D4D",
-  color: "#1A0000",
+  background: "var(--red)",
+  color: "var(--danger-fg)",
   border: "none",
   borderRadius: 4,
   cursor: "pointer",
@@ -519,12 +521,12 @@ const labelStyle: React.CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: 4,
-  fontSize: 12,
+  fontSize: 14,
   color: "var(--fg2)",
 };
 
 const inputStyle: React.CSSProperties = {
-  fontSize: 13,
+  fontSize: 15,
   padding: "6px 10px",
   background: "var(--code-bg)",
   border: "1px solid var(--line2)",

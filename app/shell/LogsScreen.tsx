@@ -11,10 +11,10 @@ interface LogLine {
 const LEVEL_COLOR: Record<string, string> = {
   trace: "var(--fg3)",
   debug: "var(--fg3)",
-  info: "#4FD1C5",
-  warn: "#FFC53D",
-  error: "#FF4D4D",
-  fatal: "#FF4D4D",
+  info: "var(--teal)",
+  warn: "var(--amber)",
+  error: "var(--red)",
+  fatal: "var(--red)",
 };
 
 function LogRow(
@@ -28,7 +28,7 @@ function LogRow(
         gap: 10,
         padding: "6px 14px",
         borderBottom: "1px solid var(--line2)",
-        fontSize: 12.5,
+        fontSize: 14,
       }}
     >
       <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg3)", flex: "none" }}>
@@ -49,7 +49,7 @@ function LogRow(
       {line.traceId && onSelectTrace && (
         <span
           onClick={() => onSelectTrace(line.traceId!)}
-          style={{ cursor: "pointer", color: "var(--accent)", flex: "none", fontSize: 11.5 }}
+          style={{ cursor: "pointer", color: "var(--accent-text)", flex: "none", fontSize: 13 }}
         >
           trace →
         </span>
@@ -99,9 +99,9 @@ function LiveTail(
               cursor: "pointer",
               padding: "3px 8px",
               borderRadius: 4,
-              fontSize: 11.5,
-              background: level === lvl ? "rgba(184,241,53,.12)" : "var(--chip)",
-              color: level === lvl ? "var(--accent)" : "var(--fg2)",
+              fontSize: 13,
+              background: level === lvl ? "var(--accent-soft)" : "var(--chip)",
+              color: level === lvl ? "var(--accent-text)" : "var(--fg2)",
             }}
           >
             {lvl || "all"}
@@ -117,7 +117,7 @@ function LiveTail(
         }}
       >
         {visible.length === 0
-          ? <p style={{ color: "var(--fg2)", fontSize: 13, padding: 14 }}>Waiting for log lines…</p>
+          ? <p style={{ color: "var(--fg2)", fontSize: 15, padding: 14 }}>Waiting for log lines…</p>
           : visible.map((line, i) => <LogRow key={i} line={line} onSelectTrace={onSelectTrace} />)}
       </div>
     </div>
@@ -159,7 +159,7 @@ function Search(
           style={{
             flex: 1,
             minWidth: 0,
-            fontSize: 13,
+            fontSize: 15,
             padding: "6px 10px",
             background: "var(--code-bg)",
             border: "1px solid var(--line2)",
@@ -171,7 +171,7 @@ function Search(
           value={level}
           onChange={(e) => setLevel(e.target.value)}
           style={{
-            fontSize: 13,
+            fontSize: 15,
             padding: "6px 10px",
             background: "var(--code-bg)",
             border: "1px solid var(--line2)",
@@ -197,10 +197,10 @@ function Search(
           type="button"
           onClick={runSearch}
           style={{
-            fontSize: 13,
+            fontSize: 15,
             padding: "6px 14px",
             background: "var(--accent)",
-            color: "#0A0F0A",
+            color: "var(--accent-fg)",
             border: "none",
             borderRadius: 4,
             cursor: "pointer",
@@ -214,9 +214,9 @@ function Search(
       {loading
         ? null
         : lines === null
-        ? <p style={{ color: "var(--fg2)", fontSize: 13 }}>Enter a query and search.</p>
+        ? <p style={{ color: "var(--fg2)", fontSize: 15 }}>Enter a query and search.</p>
         : lines.length === 0
-        ? <p style={{ color: "var(--fg2)", fontSize: 13 }}>No matching log lines.</p>
+        ? <p style={{ color: "var(--fg2)", fontSize: 15 }}>No matching log lines.</p>
         : (
           <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
             {lines.map((line, i) => <LogRow key={i} line={line} onSelectTrace={onSelectTrace} />)}
@@ -239,7 +239,7 @@ export function LogsScreen({ projectId, onSelectTrace }: LogsScreenProps) {
       <h1
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: 24,
+          fontSize: 28,
           fontWeight: 600,
           margin: "0 0 20px",
         }}
@@ -247,12 +247,12 @@ export function LogsScreen({ projectId, onSelectTrace }: LogsScreenProps) {
         Logs
       </h1>
 
-      <div style={{ display: "flex", gap: 16, marginBottom: 16, fontSize: 13 }}>
+      <div style={{ display: "flex", gap: 16, marginBottom: 16, fontSize: 15 }}>
         <span
           onClick={() => setTab("live")}
           style={{
             cursor: "pointer",
-            color: tab === "live" ? "var(--accent)" : "var(--fg2)",
+            color: tab === "live" ? "var(--accent-text)" : "var(--fg2)",
             fontWeight: tab === "live" ? 600 : 400,
           }}
         >
@@ -262,7 +262,7 @@ export function LogsScreen({ projectId, onSelectTrace }: LogsScreenProps) {
           onClick={() => setTab("search")}
           style={{
             cursor: "pointer",
-            color: tab === "search" ? "var(--accent)" : "var(--fg2)",
+            color: tab === "search" ? "var(--accent-text)" : "var(--fg2)",
             fontWeight: tab === "search" ? 600 : 400,
           }}
         >

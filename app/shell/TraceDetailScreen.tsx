@@ -54,9 +54,9 @@ export interface TraceDetailScreenProps {
 }
 
 const LEVEL_COLOR: Record<string, string> = {
-  error: "#FF4D4D",
-  warning: "#FFC53D",
-  info: "#4FD1C5",
+  error: "var(--red)",
+  warning: "var(--amber)",
+  info: "var(--teal)",
 };
 
 export function TraceDetailScreen(
@@ -100,7 +100,7 @@ export function TraceDetailScreen(
           }}
           role="button"
           tabIndex={0}
-          style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 13 }}
+          style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
         >
           ← Back to Traces
         </span>
@@ -128,14 +128,14 @@ export function TraceDetailScreen(
         }}
         role="button"
         tabIndex={0}
-        style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 13 }}
+        style={{ cursor: "pointer", color: "var(--fg2)", fontSize: 15 }}
       >
         ← Back to Traces
       </span>
       <h1
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: 22,
+          fontSize: 28,
           fontWeight: 600,
           margin: "12px 0 4px",
         }}
@@ -145,7 +145,7 @@ export function TraceDetailScreen(
       <div
         style={{
           fontFamily: "var(--font-mono)",
-          fontSize: 12.5,
+          fontSize: 14,
           color: "var(--fg3)",
           marginBottom: 20,
         }}
@@ -155,7 +155,7 @@ export function TraceDetailScreen(
 
       {transaction.linkedErrors.length > 0 && (
         <div style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>
             Errors during this trace
           </div>
           <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
@@ -170,7 +170,7 @@ export function TraceDetailScreen(
                   padding: "10px 14px",
                   borderBottom: "1px solid var(--line2)",
                   cursor: "pointer",
-                  fontSize: 13,
+                  fontSize: 15,
                 }}
               >
                 <span
@@ -191,7 +191,7 @@ export function TraceDetailScreen(
 
       {transaction.logs.length > 0 && (
         <div style={{ marginBottom: 24 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>
             Logs during this trace
           </div>
           <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
@@ -203,7 +203,7 @@ export function TraceDetailScreen(
                   gap: 10,
                   padding: "8px 14px",
                   borderBottom: "1px solid var(--line2)",
-                  fontSize: 12.5,
+                  fontSize: 14,
                 }}
               >
                 <span style={{ fontFamily: "var(--font-mono)", color: "var(--fg3)" }}>
@@ -226,10 +226,10 @@ export function TraceDetailScreen(
         </div>
       )}
 
-      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Waterfall</div>
+      <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 10 }}>Waterfall</div>
       {laidOut.length === 0
         ? (
-          <p style={{ color: "var(--fg2)", fontSize: 13 }}>
+          <p style={{ color: "var(--fg2)", fontSize: 15 }}>
             This transaction recorded no spans of its own.
           </p>
         )
@@ -250,7 +250,7 @@ export function TraceDetailScreen(
                     width: 220,
                     flex: "none",
                     fontFamily: "var(--font-mono)",
-                    fontSize: 11.5,
+                    fontSize: 13,
                     color: "var(--fg2)",
                     whiteSpace: "nowrap",
                     overflow: "hidden",
@@ -270,7 +270,9 @@ export function TraceDetailScreen(
                       width: `${span.widthPercent}%`,
                       height: "100%",
                       borderRadius: 3,
-                      background: span.status && span.status !== "ok" ? "#FF4D4D" : "var(--accent)",
+                      background: span.status && span.status !== "ok"
+                        ? "var(--red)"
+                        : "var(--accent)",
                       opacity: 0.85,
                     }}
                     title={`${Math.round((span.timestamp - span.startTimestamp) * 1000)}ms`}

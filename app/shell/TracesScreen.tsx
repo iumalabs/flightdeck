@@ -80,7 +80,7 @@ export function TracesScreen({ projectId, onSelectTransaction }: TracesScreenPro
       <h1
         style={{
           fontFamily: "var(--font-display)",
-          fontSize: 24,
+          fontSize: 28,
           fontWeight: 600,
           margin: "0 0 20px",
         }}
@@ -90,7 +90,7 @@ export function TracesScreen({ projectId, onSelectTransaction }: TracesScreenPro
 
       {!loading && sorted.length > 0 && (
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
-          <span style={{ fontSize: 11.5, color: "var(--fg3)" }}>Sort by</span>
+          <span style={{ fontSize: 13, color: "var(--fg3)" }}>Sort by</span>
           {SORT_FIELDS.map(({ field, label, defaultDir }) => {
             const active = field === sortField;
             return (
@@ -110,9 +110,9 @@ export function TracesScreen({ projectId, onSelectTransaction }: TracesScreenPro
                   cursor: "pointer",
                   padding: "3px 8px",
                   borderRadius: 4,
-                  fontSize: 11.5,
-                  background: active ? "rgba(184,241,53,.12)" : "var(--chip)",
-                  color: active ? "var(--accent)" : "var(--fg2)",
+                  fontSize: 13,
+                  background: active ? "var(--accent-soft)" : "var(--chip)",
+                  color: active ? "var(--accent-text)" : "var(--fg2)",
                 }}
               >
                 {label}
@@ -135,7 +135,7 @@ export function TracesScreen({ projectId, onSelectTransaction }: TracesScreenPro
                 gap: 12,
                 padding: "8px 16px",
                 borderBottom: "1px solid var(--line2)",
-                fontSize: 11,
+                fontSize: 13,
                 color: "var(--fg3)",
                 textTransform: "uppercase",
                 letterSpacing: ".08em",
@@ -175,7 +175,7 @@ export function TracesScreen({ projectId, onSelectTransaction }: TracesScreenPro
                   <div
                     style={{
                       fontFamily: "var(--font-mono)",
-                      fontSize: 13,
+                      fontSize: 15,
                       whiteSpace: "nowrap",
                       overflow: "hidden",
                       textOverflow: "ellipsis",
@@ -186,7 +186,7 @@ export function TracesScreen({ projectId, onSelectTransaction }: TracesScreenPro
                   <div
                     style={{
                       fontFamily: "var(--font-mono)",
-                      fontSize: 11,
+                      fontSize: 13,
                       color: "var(--fg3)",
                       whiteSpace: "nowrap",
                       overflow: "hidden",
@@ -200,7 +200,7 @@ export function TracesScreen({ projectId, onSelectTransaction }: TracesScreenPro
                   style={{
                     flex: "none",
                     fontFamily: "var(--font-mono)",
-                    fontSize: 12,
+                    fontSize: 14,
                     color: "var(--fg2)",
                   }}
                 >

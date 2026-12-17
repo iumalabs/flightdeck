@@ -80,6 +80,7 @@ test("the Type column aligns with the first line of a wrapped check name, not th
     crypto.randomUUID().slice(0, 8)
   } with a very long descriptive name that wraps onto multiple lines at a narrow viewport width`;
 
+  await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByText("Uptime", { exact: true }).click();
   // Exact match, unlike the sibling test above — run in isolation (no pre-existing checks for this
   // actor) the EmptyState's "Add a check above and FlightDeck will monitor it…" body also contains
@@ -90,12 +91,8 @@ test("the Type column aligns with the first line of a wrapped check name, not th
   await page.getByPlaceholder("host:port").fill("example.com:80");
   await page.getByRole("button", { name: "Add check" }).click();
 
-  // The row's Name column can legitimately be squeezed to ~0px wide at this viewport (228px fixed
-  // sidebar + the row's own fixed-width Type/Status/Uptime columns leave less room than 616px
-  // affords), which makes every word of the long name wrap onto its own line — exactly the visual
-  // collision the issue describes, and exactly why Playwright's own visibility check can't be used
-  // as the "row rendered" signal here (a 0-width element reads as not-visible). Wait for it to be
-  // attached to the DOM instead, which doesn't require non-zero size.
+  // The Name column can be squeezed until every word wraps onto its own line, and Playwright treats
+  // a zero-width element as hidden, so wait for the row to be attached instead of visible.
   await page.locator("span", { hasText: uniqueName }).first().waitFor({ state: "attached" });
 
   const rects = await page.evaluate((name) => {

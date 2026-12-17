@@ -100,10 +100,13 @@ test("a retried envelope submission (same header event_id) does not broadcast it
   expect(first.status()).toBe(200);
   await expect(page.getByText(uniqueBody)).toBeVisible();
 
-  // Bounded wait for the queue consumer's own async D1 write (research.md §9/§10, same pattern
-  // the search e2e test below uses) — the retry's dedup check (routes.ts, T044) reads
-  // `log_batches` directly, so it needs that write to have actually landed to find it.
-  await new Promise((resolve) => setTimeout(resolve, 4000));
+  // The retry is recognized by the log_batches row that the queue consumer writes, and the queue
+  // holds a batch for up to 5 seconds (wrangler.jsonc's max_batch_timeout), so wait for the line to
+  // become searchable.
+  await expect.poll(async () => {
+    const res = await context.request.get(`/api/internal/v1/logs/search?q=${uniqueBody}`);
+    return (await res.json()).lines?.length ?? 0;
+  }, { timeout: 20_000 }).toBe(1);
 
   // Retry the IDENTICAL envelope (same header event_id) — simulates a client retry or Cloudflare
   // Queues' at-least-once redelivery of the same submission.
@@ -197,6 +200,7 @@ test("the Search toolbar wraps instead of overflowing at a narrow viewport, and 
   await page.setViewportSize({ width: 616, height: 743 });
   await page.goto("/");
 
+  await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByText("Logs", { exact: true }).click();
   await page.getByText("Search", { exact: true }).click();
 

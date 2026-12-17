@@ -175,6 +175,7 @@ test("the feedback message stays visible (ellipsized, not collapsed to 0px) at a
   await page.setViewportSize({ width: 616, height: 743 });
   await page.goto("/");
 
+  await page.getByRole("button", { name: "Open menu" }).click();
   await page.getByText("Feedback", { exact: true }).click();
 
   const messageSpan = page.getByText(uniqueFeedbackMessage);
