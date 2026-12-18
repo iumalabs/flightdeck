@@ -57,6 +57,30 @@ export async function pruneOldCheckRuns(db: D1Database): Promise<number> {
   return result.meta.changes ?? 0;
 }
 
+// Feedback carries names, emails and free text, so it is kept no longer than the events it describes
+// (issue #164).
+export const FEEDBACK_RETENTION_DAYS = RETENTION_DAYS;
+
+export async function pruneOldFeedback(db: D1Database): Promise<number> {
+  const result = await db
+    .prepare(`DELETE FROM feedback WHERE received_at < datetime('now', ?1)`)
+    .bind(`-${FEEDBACK_RETENTION_DAYS} days`)
+    .run();
+  return result.meta.changes ?? 0;
+}
+
+// Holds user identifiers, one row per user and day. The anonymous daily session counts in
+// `release_health` are the lasting summary and stay.
+export const RELEASE_USER_RETENTION_DAYS = RETENTION_DAYS;
+
+export async function pruneOldReleaseUsers(db: D1Database): Promise<number> {
+  const result = await db
+    .prepare(`DELETE FROM release_health_users WHERE date < date('now', ?1)`)
+    .bind(`-${RELEASE_USER_RETENTION_DAYS} days`)
+    .run();
+  return result.meta.changes ?? 0;
+}
+
 export async function pruneOldLogBatches(db: D1Database, bucket: R2Bucket): Promise<number> {
   const { results } = await db
     .prepare(
