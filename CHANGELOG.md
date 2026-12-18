@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.16.1](https://github.com/iumalabs/flightdeck/compare/v0.16.0...v0.16.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **logs:** delete expired log batches after the rows that reference them ([#175](https://github.com/iumalabs/flightdeck/issues/175)) ([2d3ba15](https://github.com/iumalabs/flightdeck/commit/2d3ba15c5ab74d5f563a8434df04ffe777b79965))
+* **retention:** delete feedback and per-user release health after 90 days ([#177](https://github.com/iumalabs/flightdeck/issues/177)) ([a0243df](https://github.com/iumalabs/flightdeck/commit/a0243df813ef8c49ef6583158a691594c72154e2))
+
 ## [0.16.0](https://github.com/iumalabs/flightdeck/compare/v0.15.0...v0.16.0) (2026-12-17)
 
 
