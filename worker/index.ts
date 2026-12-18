@@ -22,7 +22,9 @@ import {
 import {
   pruneOldCheckRuns,
   pruneOldEvents,
+  pruneOldFeedback,
   pruneOldLogBatches,
+  pruneOldReleaseUsers,
   pruneOldTransactions,
 } from "./modules/ingest/retention.ts";
 import { handleTraceIngestBatch } from "./modules/ingest/trace-consumer.ts";
@@ -157,13 +159,16 @@ export default {
     // log_batches, on the shortest window of any module (7 days) — full deletion including the
     // underlying R2 NDJSON object, since a log_batches row is itself the summary.
     // specs/006-uptime-monitoring research.md §5 extends it further to check_runs — `checks`/
-    // `incidents` are NOT pruned, low-volume summary/configuration data.
+    // `incidents` are NOT pruned, low-volume summary/configuration data. Feedback and per-user
+    // release health follow the events' 90 days (issue #164).
     ctx.waitUntil(
       Promise.allSettled([
         pruneOldEvents(env.DB),
         pruneOldTransactions(env.DB),
         pruneOldLogBatches(env.DB, env.LOGS),
         pruneOldCheckRuns(env.DB),
+        pruneOldFeedback(env.DB),
+        pruneOldReleaseUsers(env.DB),
       ]).then((outcomes) => {
         for (const outcome of outcomes) {
           if (outcome.status === "rejected") {
