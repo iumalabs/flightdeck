@@ -1,4 +1,5 @@
 import { assertEquals } from "@std/assert";
+import { DatabaseSync } from "node:sqlite";
 import { LOG_RETENTION_DAYS, pruneOldLogBatches } from "../../worker/modules/ingest/retention.ts";
 import {
   RETENTION_DAYS,
@@ -50,12 +51,49 @@ Deno.test("pruneOldLogBatches deletes the R2 object for every pruned batch", asy
   ]);
 });
 
-Deno.test("pruneOldLogBatches issues one db.batch() call covering log_batches, fts, and junction rows", async () => {
-  const db = new FakeLogsD1([{ id: "b1", r2_object_key: "k" }]);
+// Real SQLite with the real schema and foreign keys on, as in D1: the delete order matters
+// (issue #174), and a hand-written fake accepts any.
+Deno.test("pruneOldLogBatches removes an expired batch with its search entry and trace links", async () => {
+  const sqlite = new DatabaseSync(":memory:", { enableForeignKeyConstraints: true });
+  const migrations = new URL("../../worker/db/migrations/", import.meta.url);
+  const files = [...Deno.readDirSync(migrations)].map((entry) => entry.name).sort();
+  for (const file of files) sqlite.exec(Deno.readTextFileSync(new URL(file, migrations)));
+  for (const [id, age] of [["old", "-8 days"], ["fresh", "-6 days"]]) {
+    sqlite.prepare(
+      `INSERT INTO log_batches
+         (id, project_id, r2_object_key, started_at, ended_at, record_count, levels_present, received_at)
+       VALUES (?1, (SELECT min(id) FROM projects), 'key-' || ?1, '', '', 1, 'info', datetime('now', ?2))`,
+    ).run(id, age);
+    sqlite.prepare("INSERT INTO log_batches_fts (search_text, batch_id) VALUES ('text', ?)").run(
+      id,
+    );
+    sqlite.prepare("INSERT INTO log_batch_traces (batch_id, trace_id) VALUES (?, 't')").run(id);
+  }
+  const db = {
+    prepare: (sql: string) => ({
+      bind: (...args: string[]) => ({
+        all: () => Promise.resolve({ results: sqlite.prepare(sql).all(...args) }),
+        run: () => sqlite.prepare(sql).run(...args),
+      }),
+    }),
+    batch: (statements: { run: () => unknown }[]) =>
+      Promise.resolve().then(() => statements.map((statement) => statement.run())),
+  };
   const bucket = new FakeLogsR2();
-  await pruneOldLogBatches(db as unknown as D1Database, bucket as unknown as R2Bucket);
-  assertEquals(db.batchCalls.length, 1);
-  assertEquals(db.batchCalls[0].length, 3); // log_batches + log_batches_fts + log_batch_traces
+  try {
+    const pruned = await pruneOldLogBatches(
+      db as unknown as D1Database,
+      bucket as unknown as R2Bucket,
+    );
+    assertEquals(pruned, 1);
+    assertEquals(bucket.deleted, ["key-old"]);
+    const left = (sql: string) => sqlite.prepare(sql).all().map((row) => row.id);
+    assertEquals(left("SELECT id FROM log_batches"), ["fresh"]);
+    assertEquals(left("SELECT batch_id AS id FROM log_batches_fts"), ["fresh"]);
+    assertEquals(left("SELECT batch_id AS id FROM log_batch_traces"), ["fresh"]);
+  } finally {
+    sqlite.close();
+  }
 });
 
 Deno.test("pruneOldLogBatches returns 0 and skips R2/D1 writes when nothing is old enough", async () => {

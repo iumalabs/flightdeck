@@ -74,9 +74,10 @@ export async function pruneOldLogBatches(db: D1Database, bucket: R2Bucket): Prom
     const ids = chunk.map((batch) => batch.id);
     const placeholders = ids.map((_, index) => `?${index + 1}`).join(",");
     await db.batch([
-      db.prepare(`DELETE FROM log_batches WHERE id IN (${placeholders})`).bind(...ids),
       db.prepare(`DELETE FROM log_batches_fts WHERE batch_id IN (${placeholders})`).bind(...ids),
       db.prepare(`DELETE FROM log_batch_traces WHERE batch_id IN (${placeholders})`).bind(...ids),
+      // Last: log_batch_traces references it, and D1 enforces foreign keys (issue #174).
+      db.prepare(`DELETE FROM log_batches WHERE id IN (${placeholders})`).bind(...ids),
     ]);
   }
 
