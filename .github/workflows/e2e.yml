@@ -1,12 +1,12 @@
 name: E2E
 
-# Runs once a day rather than on every PR/push — locally, `deno task test:e2e` stays the way to
+# Runs once a week rather than on every PR/push — locally, `deno task test:e2e` stays the way to
 # get pre-merge feedback. `workflow_dispatch` lets anyone trigger an out-of-band run from the
 # Actions tab without waiting for the schedule.
 on:
   schedule:
-    # 21:00 Asia/Bishkek (UTC+6, no DST) == 15:00 UTC.
-    - cron: "0 15 * * *"
+    # Mondays, 21:00 Asia/Bishkek (UTC+6, no DST) == 15:00 UTC.
+    - cron: "0 15 * * 1"
   workflow_dispatch:
 
 permissions:
