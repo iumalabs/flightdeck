@@ -25,6 +25,7 @@ import { FeedbackDetailScreen, FeedbackScreen } from "./FeedbackScreen.tsx";
 import { AlertsScreen } from "./AlertsScreen.tsx";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 import { TelegramSettings } from "./TelegramSettings.tsx";
+import { DeleteProject } from "./DeleteProject.tsx";
 import { InstallSdkScreen } from "./InstallSdkScreen.tsx";
 
 export interface AppShellProps {
@@ -204,6 +205,19 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
               }}
             />
             <TelegramSettings project={project} />
+            {project && (
+              <DeleteProject
+                project={project}
+                onDeleted={(id) => {
+                  setCreated((prev) => prev.filter((p) => p.id !== id));
+                  // Selected before the list reloads: a missing selection would remount the screen
+                  // and lose the result shown on it.
+                  const next = projects.find((p) => p.id !== id);
+                  if (next) selectProject(next.id);
+                  projectsRequest.reload();
+                }}
+              />
+            )}
           </>
         );
       case "setup":

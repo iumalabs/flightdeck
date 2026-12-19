@@ -1,15 +1,13 @@
 import { Hono } from "hono";
 import { sessionAuth } from "../../auth/session.ts";
 import type { SessionIdentity } from "../../auth/session.ts";
+import { isNumericProjectId } from "../ingest/dsn-auth.ts";
 import { seedDefaultUptimeChecks } from "./default-checks.ts";
-
-interface Env {
-  DB: D1Database;
-  SOURCE_MAPS: R2Bucket;
-}
+import { deleteProject } from "./delete.ts";
+import type { DeleteProjectEnv } from "./delete.ts";
 
 export const projectsRoutes = new Hono<
-  { Bindings: Env; Variables: { identity: SessionIdentity } }
+  { Bindings: DeleteProjectEnv; Variables: { identity: SessionIdentity } }
 >();
 
 projectsRoutes.use("*", sessionAuth);
@@ -37,10 +35,35 @@ function parseBaseUrl(raw: string | undefined): { ok: true; value: string | null
   return { ok: true, value: trimmed };
 }
 
-interface CreatedProjectRow {
+export interface CreatedProjectRow {
   id: string;
   name: string;
   dsn_public_key: string;
+}
+
+// One statement, so a double click cannot create two projects with one name (issue #150). Returns
+// null when the name is taken. SQLite would hand the id of a deleted last project to the next one,
+// along with its log export bucket and any data still in a queue, so deleted ids are skipped.
+//
+// migration 0009: `projects.id` is an INTEGER PRIMARY KEY because the Sentry SDK only accepts a
+// numeric project id in a DSN; the CAST keeps it the opaque string every caller expects.
+export async function insertProject(
+  db: D1Database,
+  name: string,
+): Promise<CreatedProjectRow | null> {
+  return await db
+    .prepare(
+      `INSERT INTO projects (id, name, dsn_public_key)
+       SELECT 1 + MAX(
+           (SELECT COALESCE(MAX(id), 0) FROM projects),
+           (SELECT COALESCE(MAX(CAST(json_extract(before_json, '$.projectId') AS INTEGER)), 0)
+            FROM audit_log WHERE action = 'project.delete')
+         ), ?1, lower(hex(randomblob(16)))
+       WHERE NOT EXISTS (SELECT 1 FROM projects WHERE name = ?1 COLLATE NOCASE)
+       RETURNING CAST(id AS TEXT) AS id, name, dsn_public_key`,
+    )
+    .bind(name)
+    .first<CreatedProjectRow>();
 }
 
 // contracts/projects-internal-api.md's POST /api/internal/projects (specs/008-multi-project-support)
@@ -57,21 +80,8 @@ projectsRoutes.post("/", async (c) => {
   }
   const baseUrl = baseUrlResult.value;
 
-  // migration 0009: `projects.id` is D1/SQLite's native INTEGER PRIMARY KEY (rowid alias) now, not
-  // a `crypto.randomUUID()` value — required so an issued DSN's project-id path segment actually
-  // matches the real @sentry/core SDK's own /^\d+$/ validation. `id` is omitted from the INSERT
-  // list entirely and left for SQLite to auto-assign; `RETURNING CAST(id AS TEXT) AS id` keeps the
-  // rest of this handler (and every caller of this response) working with the same opaque string
-  // shape a project id has always had.
-  const row = await c.env.DB
-    .prepare(
-      `INSERT INTO projects (name, dsn_public_key)
-       VALUES (?1, lower(hex(randomblob(16))))
-       RETURNING CAST(id AS TEXT) AS id, name, dsn_public_key`,
-    )
-    .bind(body.name.trim())
-    .first<CreatedProjectRow>();
-  if (!row) return c.text("Internal Server Error", 500); // shouldn't happen — defensive
+  const row = await insertProject(c.env.DB, body.name.trim());
+  if (!row) return c.text("Conflict", 409);
 
   const identity = c.get("identity");
   await c.env.DB
@@ -126,6 +136,16 @@ projectsRoutes.post("/", async (c) => {
   const dsn = `https://${row.dsn_public_key}@${host}/${row.id}`;
 
   return c.json({ id: row.id, name: row.name, dsn }, 201);
+});
+
+// issue #150 — the project, its telemetry and its settings. Cannot be undone.
+projectsRoutes.delete("/:id", async (c) => {
+  const projectId = c.req.param("id");
+  if (!isNumericProjectId(projectId)) return c.text("Not Found", 404);
+  const result = await deleteProject(c.env, projectId, c.get("identity").sub);
+  if (result === "not-found") return c.text("Not Found", 404);
+  if (result === "export-not-revoked") return c.text("Failed to revoke export access", 502);
+  return c.body(null, 204);
 });
 
 // Generous enough for a real source map (can run to low single-digit MB), bounded per

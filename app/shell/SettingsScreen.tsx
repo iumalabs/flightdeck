@@ -63,12 +63,18 @@ function CreateProject({ onCreated }: { onCreated: (project: Project) => void })
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    setCreated(null);
     const address = baseUrl.trim();
     const res = await run({
       method: "POST",
       path: "/projects",
       body: { name: name.trim(), ...(address ? { baseUrl: address } : {}) },
-    }, { failure: "Couldn't create the project. Check the name and address, then try again." });
+    }, {
+      failure: (status) =>
+        status === 409
+          ? "A project with this name already exists."
+          : "Couldn't create the project. Check the name and address, then try again.",
+    });
     if (!res) return;
     const project = await res.json() as Project;
     setCreated(project);

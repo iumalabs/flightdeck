@@ -103,11 +103,16 @@ class FakeLogD1 {
   batchRows: { id: string; project_id: string; envelope_event_id: string | null }[] = [];
   ftsRows: { search_text: string; batch_id: string }[] = [];
   traceRows: { batch_id: string; trace_id: string }[] = [];
+  projects = ["demo"];
 
   prepare = (sql: string) => {
     return {
       bind: (...args: unknown[]) => ({
         first: <T>(): Promise<T | null> => {
+          if (sql.includes("SELECT 1 FROM projects")) {
+            const exists = this.projects.includes(args[0] as string);
+            return Promise.resolve((exists ? { 1: 1 } : null) as T | null);
+          }
           if (sql.includes("SELECT 1 FROM log_batches")) {
             const [projectId, envelopeEventId] = args as [string, string];
             const exists = this.batchRows.some((b) =>
@@ -199,6 +204,26 @@ Deno.test("handleLogIngestBatch writes one log_batches + log_batches_fts row for
   assertEquals(db.ftsRows.length, 1);
   assertEquals(acked, [0]);
   assertEquals(retried, []);
+});
+
+Deno.test("handleLogIngestBatch drops logs of a deleted project without storing them (issue #150)", async () => {
+  const db = new FakeLogD1();
+  db.projects = [];
+  const r2 = new FakeLogR2();
+  const records: RawLogRecord[] = [{ timestamp: 1, level: "info", body: "late" }];
+  const { batch, acked } = fakeMessageBatch([{
+    projectId: "demo",
+    records,
+    envelopeEventId: null,
+  }]);
+
+  await handleLogIngestBatch(
+    batch,
+    { DB: db as unknown as D1Database, LOGS: r2 as unknown as R2Bucket },
+  );
+
+  assertEquals([db.batchRows.length, r2.putCalls.length], [0, 0]);
+  assertEquals(acked, [0]);
 });
 
 Deno.test("handleLogIngestBatch does not duplicate a log_batches/log_batches_fts row when the same envelopeEventId is processed twice", async () => {

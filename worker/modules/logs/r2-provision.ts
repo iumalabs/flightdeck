@@ -148,7 +148,8 @@ export async function revokeExportToken(
     method: "DELETE",
     headers: authHeaders(adminToken),
   });
-  return response.ok;
+  // Already gone, for example deleted in the Cloudflare dashboard.
+  return response.ok || response.status === 404;
 }
 
 interface ExportTokenRow {
