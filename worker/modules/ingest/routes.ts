@@ -20,11 +20,8 @@ import {
 import { computeFingerprint, deriveCulprit, deriveTitle } from "./fingerprint.ts";
 import { resolveStackTrace } from "./sourcemap.ts";
 import { extractTraceContext } from "./trace-context.ts";
-import {
-  extractSessionOutcomes,
-  foldOutcomesIntoCounters,
-  shouldTrackDistinctUser,
-} from "./release-health.ts";
+import { extractSessionOutcomes } from "./release-health.ts";
+import { recordSessions } from "./session-store.ts";
 import { findNextReleaseAfter, resolveOrCreateRelease } from "./release-lookup.ts";
 import { isRegression } from "./regression.ts";
 import { notifyIssue } from "../alerts/notify.ts";
@@ -91,9 +88,6 @@ const BODY_ERROR_TEXT = {
   413: "Payload Too Large",
   415: "Unsupported Media Type",
 } as const;
-
-// A real aggregate covers a flush interval, i.e. one or two calendar days.
-const MAX_SESSION_BUCKETS = 10;
 
 // Cloudflare Queues' documented single-message size limit is 128,000 bytes ("1 KB is measured as
 // 1000 bytes" per https://developers.cloudflare.com/queues/platform/limits/), and CF adds up to
@@ -295,63 +289,7 @@ async function processItem(
 
     const itemType = item.header.type === "session" ? "session" : "sessions";
     const outcomes = extractSessionOutcomes(itemType, payload);
-    const buckets = foldOutcomesIntoCounters(outcomes);
-
-    for (const bucket of [...buckets.values()].slice(0, MAX_SESSION_BUCKETS)) {
-      const release = await resolveOrCreateRelease(c.env.DB, project.id, bucket.release);
-      await c.env.DB
-        .prepare(
-          `INSERT INTO release_health
-             (project_id, release_id, environment, date, sessions_total, sessions_crashed, sessions_errored)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-           ON CONFLICT(project_id, release_id, environment, date) DO UPDATE SET
-             sessions_total = sessions_total + ?5,
-             sessions_crashed = sessions_crashed + ?6,
-             sessions_errored = sessions_errored + ?7`,
-        )
-        .bind(
-          project.id,
-          release.id,
-          bucket.environment,
-          bucket.date,
-          bucket.sessionsTotal,
-          bucket.sessionsCrashed,
-          bucket.sessionsErrored,
-        )
-        .run();
-    }
-
-    // Distinct-user tracking (research.md §6) — only "session" (singular) items carry a `did`;
-    // capped per (project, release, environment, date) bucket, checked before each insert.
-    for (const outcome of outcomes) {
-      if (!outcome.did) continue;
-      const release = await resolveOrCreateRelease(c.env.DB, project.id, outcome.release);
-      const { count } = await c.env.DB
-        .prepare(
-          `SELECT COUNT(*) as count FROM release_health_users
-           WHERE project_id = ?1 AND release_id = ?2 AND environment = ?3 AND date = ?4`,
-        )
-        .bind(project.id, release.id, outcome.environment, outcome.date)
-        .first<{ count: number }>() ?? { count: 0 };
-      if (!shouldTrackDistinctUser(count)) continue;
-
-      await c.env.DB
-        .prepare(
-          `INSERT INTO release_health_users (project_id, release_id, environment, date, did, crashed)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-           ON CONFLICT(project_id, release_id, environment, date, did) DO UPDATE SET
-             crashed = MAX(crashed, ?6)`,
-        )
-        .bind(
-          project.id,
-          release.id,
-          outcome.environment,
-          outcome.date,
-          outcome.did,
-          outcome.status === "crashed" ? 1 : 0,
-        )
-        .run();
-    }
+    await recordSessions(c.env.DB, project.id, outcomes);
     return;
   }
 

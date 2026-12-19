@@ -81,6 +81,16 @@ export async function pruneOldReleaseUsers(db: D1Database): Promise<number> {
   return result.meta.changes ?? 0;
 }
 
+export const CRASHED_SESSION_RETENTION_DAYS = 7;
+
+export async function pruneOldCrashedSessions(db: D1Database): Promise<number> {
+  const result = await db
+    .prepare(`DELETE FROM crashed_sessions WHERE received_at < datetime('now', ?1)`)
+    .bind(`-${CRASHED_SESSION_RETENTION_DAYS} days`)
+    .run();
+  return result.meta.changes ?? 0;
+}
+
 export async function pruneOldLogBatches(db: D1Database, bucket: R2Bucket): Promise<number> {
   const { results } = await db
     .prepare(

@@ -9,6 +9,8 @@ import {
 
 Deno.test("extractSessionOutcomes parses a single 'session' item with its did", () => {
   const outcomes = extractSessionOutcomes("session", {
+    sid: "s1",
+    init: true,
     did: "user-1",
     status: "crashed",
     started: "2026-08-22T10:00:00Z",
@@ -22,6 +24,8 @@ Deno.test("extractSessionOutcomes parses a single 'session' item with its did", 
       status: "crashed",
       did: "user-1",
       count: 1,
+      sid: "s1",
+      isUpdate: false,
     },
   ]);
 });

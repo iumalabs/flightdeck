@@ -21,6 +21,7 @@ import {
 } from "./modules/releases/routes.ts";
 import {
   pruneOldCheckRuns,
+  pruneOldCrashedSessions,
   pruneOldEvents,
   pruneOldFeedback,
   pruneOldLogBatches,
@@ -169,6 +170,7 @@ export default {
         pruneOldCheckRuns(env.DB),
         pruneOldFeedback(env.DB),
         pruneOldReleaseUsers(env.DB),
+        pruneOldCrashedSessions(env.DB),
       ]).then((outcomes) => {
         for (const outcome of outcomes) {
           if (outcome.status === "rejected") {
