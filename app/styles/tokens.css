@@ -93,6 +93,11 @@ a:hover {
   color: #d3ff6e;
 }
 
+.fd-site :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 @keyframes fdPulse {
   0%,
   100% {

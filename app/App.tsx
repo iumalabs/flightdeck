@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
+import { NavigateProvider } from "./lib/navigation.tsx";
 import { useSession } from "./lib/use-session.ts";
 import { MarketingNav } from "./components/MarketingNav.tsx";
 import { Footer } from "./components/Footer.tsx";
@@ -45,7 +46,6 @@ function isAppShellPath(pathname: string): boolean {
 
 function renderMarketingPage(
   pathname: string,
-  navigate: (path: string) => void,
   onCtaClick: () => void,
   loggedIn: boolean,
 ): ReactElement {
@@ -59,7 +59,7 @@ function renderMarketingPage(
     case "/changelog":
       return <ChangelogPage />;
     default:
-      return <HomePage onLoginClick={onCtaClick} navigate={navigate} loggedIn={loggedIn} />;
+      return <HomePage onLoginClick={onCtaClick} loggedIn={loggedIn} />;
   }
 }
 
@@ -101,26 +101,28 @@ export function App() {
   const onCtaClick = loggedIn ? () => navigate(APP_SHELL_PATH_PREFIX) : () => setSignInOpen(true);
 
   return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "var(--bg)",
-        color: "var(--fg)",
-        backgroundImage:
-          "linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.02) 1px,transparent 1px)",
-        backgroundSize: "56px 56px",
-      }}
-    >
-      <MarketingNav
-        pathname={pathname}
-        navigate={navigate}
-        loggedIn={loggedIn}
-        sessionHint=""
-        onLoginClick={onCtaClick}
-      />
-      {renderMarketingPage(pathname, navigate, onCtaClick, loggedIn)}
-      <Footer navigate={navigate} />
-      <SignInModal open={signInOpen} onClose={() => setSignInOpen(false)} />
-    </div>
+    <NavigateProvider value={navigate}>
+      <div
+        className="fd-site"
+        style={{
+          minHeight: "100vh",
+          background: "var(--bg)",
+          color: "var(--fg)",
+          backgroundImage:
+            "linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.02) 1px,transparent 1px)",
+          backgroundSize: "56px 56px",
+        }}
+      >
+        <MarketingNav
+          pathname={pathname}
+          loggedIn={loggedIn}
+          sessionHint=""
+          onLoginClick={onCtaClick}
+        />
+        {renderMarketingPage(pathname, onCtaClick, loggedIn)}
+        <Footer />
+        <SignInModal open={signInOpen} onClose={() => setSignInOpen(false)} />
+      </div>
+    </NavigateProvider>
   );
 }

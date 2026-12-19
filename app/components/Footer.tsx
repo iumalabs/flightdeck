@@ -1,6 +1,4 @@
-export interface FooterProps {
-  navigate: (path: string) => void;
-}
+import { Link } from "../lib/navigation.tsx";
 
 const LINKS: Array<{ label: string; path: string }> = [
   { label: "Product", path: "/product" },
@@ -9,7 +7,7 @@ const LINKS: Array<{ label: string; path: string }> = [
   { label: "Changelog", path: "/changelog" },
 ];
 
-export function Footer({ navigate }: FooterProps) {
+export function Footer() {
   return (
     <div style={{ borderTop: "1px solid var(--line)", background: "var(--panel)" }}>
       <div
@@ -40,13 +38,9 @@ export function Footer({ navigate }: FooterProps) {
           }}
         >
           {LINKS.map((link) => (
-            <span
-              key={link.path}
-              onClick={() => navigate(link.path)}
-              style={{ cursor: "pointer" }}
-            >
+            <Link key={link.path} href={link.path} style={{ color: "var(--fg2)" }}>
               {link.label}
-            </span>
+            </Link>
           ))}
           <a href="https://github.com/iumalabs/flightdeck" style={{ color: "var(--fg2)" }}>
             GitHub

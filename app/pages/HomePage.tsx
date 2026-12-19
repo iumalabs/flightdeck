@@ -1,3 +1,5 @@
+import { Link } from "../lib/navigation.tsx";
+
 const RED = "#FF4D4D";
 const ORANGE = "#FF7847";
 const AMBER = "#FFC53D";
@@ -94,11 +96,10 @@ const FEATURES = [
 
 export interface HomePageProps {
   onLoginClick: () => void;
-  navigate: (path: string) => void;
   loggedIn: boolean;
 }
 
-export function HomePage({ onLoginClick, navigate, loggedIn }: HomePageProps) {
+export function HomePage({ onLoginClick, loggedIn }: HomePageProps) {
   return (
     <div>
       <div
@@ -160,9 +161,12 @@ export function HomePage({ onLoginClick, navigate, loggedIn }: HomePageProps) {
             existing Sentry SDK at a new DSN and you are already flying on instruments.
           </p>
           <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-            <span
+            <button
+              type="button"
               onClick={onLoginClick}
               style={{
+                border: 0,
+                fontFamily: "inherit",
                 display: "flex",
                 alignItems: "center",
                 gap: 10,
@@ -190,20 +194,19 @@ export function HomePage({ onLoginClick, navigate, loggedIn }: HomePageProps) {
                 <rect x="4" y="11" width="16" height="9" rx="2" />
               </svg>
               {loggedIn ? "Open the deck" : "Log in with Cloudflare Access"}
-            </span>
-            <span
-              onClick={() => navigate("/docs")}
+            </button>
+            <Link
+              href="/docs"
               style={{
                 padding: "13px 18px",
                 border: "1px solid var(--line)",
                 borderRadius: 8,
                 fontSize: 14.5,
-                cursor: "pointer",
                 color: "var(--fg2)",
               }}
             >
               Read the docs
-            </span>
+            </Link>
           </div>
           <div
             style={{

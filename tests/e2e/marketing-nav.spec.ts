@@ -71,3 +71,42 @@ test("an authenticated session can still reach the public marketing pages, with 
 
   await context.close();
 });
+
+test("the public site can be used with the keyboard alone (issue #154)", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "FlightDeck" })).toBeVisible();
+  const focused = page.locator(":focus");
+  const expectedOrder = [
+    "FlightDeck",
+    "Product",
+    "Docs",
+    "Self-hosting",
+    "Changelog",
+    "Log in",
+    "Log in with Cloudflare Access",
+    "Read the docs",
+  ];
+  for (const name of expectedOrder) {
+    await page.keyboard.press("Tab");
+    await expect(focused).toHaveText(name);
+  }
+
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Sign in" });
+  await expect(dialog).toBeVisible();
+  for (let i = 0; i < 6; i++) await page.keyboard.press("Tab");
+  expect(
+    await page.evaluate(() =>
+      document.activeElement === document.body || !!document.activeElement?.closest("dialog")
+    ),
+  ).toBe(true);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(focused).toHaveText("Log in with Cloudflare Access");
+
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/docs$/);
+});

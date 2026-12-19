@@ -1,8 +1,8 @@
 import type { CSSProperties } from "react";
+import { Link } from "../lib/navigation.tsx";
 
 export interface MarketingNavProps {
   pathname: string;
-  navigate: (path: string) => void;
   loggedIn: boolean;
   sessionHint: string;
   onLoginClick: () => void;
@@ -34,14 +34,14 @@ const innerStyle: CSSProperties = {
 };
 
 export function MarketingNav(
-  { pathname, navigate, loggedIn, sessionHint, onLoginClick }: MarketingNavProps,
+  { pathname, loggedIn, sessionHint, onLoginClick }: MarketingNavProps,
 ) {
   return (
     <div style={wrapStyle}>
       <div style={innerStyle}>
-        <div
-          onClick={() => navigate("/")}
-          style={{ display: "flex", alignItems: "center", gap: 10, cursor: "pointer" }}
+        <Link
+          href="/"
+          style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--fg)" }}
         >
           <svg width="24" height="24" viewBox="0 0 64 64" fill="none" aria-hidden="true">
             <circle cx="32" cy="32" r="24" stroke="#B8F135" strokeWidth="6" />
@@ -58,23 +58,21 @@ export function MarketingNav(
           >
             FlightDeck
           </span>
-        </div>
+        </Link>
 
         <nav
           aria-label="Primary"
           style={{ display: "flex", gap: 20, marginLeft: 22, fontSize: 13.5 }}
         >
           {NAV_LINKS.map((link) => (
-            <span
+            <Link
               key={link.path}
-              onClick={() => navigate(link.path)}
-              style={{
-                cursor: "pointer",
-                color: pathname === link.path ? "var(--accent)" : "var(--fg2)",
-              }}
+              href={link.path}
+              aria-current={pathname === link.path ? "page" : undefined}
+              style={{ color: pathname === link.path ? "var(--accent)" : "var(--fg2)" }}
             >
               {link.label}
-            </span>
+            </Link>
           ))}
         </nav>
 
@@ -91,9 +89,12 @@ export function MarketingNav(
               {sessionHint}
             </span>
           )}
-          <span
+          <button
+            type="button"
             onClick={onLoginClick}
             style={{
+              border: 0,
+              fontFamily: "inherit",
               padding: "8px 15px",
               background: "var(--accent)",
               color: "var(--accent-fg)",
@@ -105,7 +106,7 @@ export function MarketingNav(
             }}
           >
             {loggedIn ? "Open app →" : "Log in"}
-          </span>
+          </button>
         </div>
       </div>
     </div>
