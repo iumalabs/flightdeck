@@ -11,44 +11,52 @@ const DEPLOYMENT: Deployment = {
   spec: "wrangler deploy · free tier friendly",
 };
 
-interface EnvVar {
+interface Setting {
   key: string;
-  example: string;
+  kind: "variable" | "secret";
   note: string;
 }
 
-const ENV_VARS: EnvVar[] = [
+// Every key here is read by the Worker; tests/unit/self-hosting-config.test.ts checks it.
+export const SETTINGS: Setting[] = [
   {
-    key: "FD_DATABASE_URL",
-    example: "postgres://…",
-    note: "Postgres 15+. Metadata, issues, users.",
+    key: "TEAM_DOMAIN",
+    kind: "variable",
+    note: "Your Cloudflare Access team address, used to verify sign-in tokens.",
   },
   {
-    key: "FD_STORAGE_URL",
-    example: "s3://bucket",
-    note: "Any S3-compatible store for event payloads and source maps.",
+    key: "POLICY_AUD",
+    kind: "variable",
+    note: "Audience tag of the Access application that protects /login.",
   },
   {
-    key: "FD_PUBLIC_URL",
-    example: "https://…",
-    note: "Used in DSNs, links in alerts and OIDC audience.",
+    key: "CF_ACCOUNT_ID",
+    kind: "variable",
+    note: "Your Cloudflare account ID, used for log export.",
   },
   {
-    key: "FD_ACCESS_TEAM",
-    example: "your-team.cloudflareaccess.com",
-    note: "Cloudflare Access team domain; enables JWT verification.",
+    key: "PUBLIC_URL",
+    kind: "variable",
+    note: "Address of your deployment, used for links in Telegram alerts.",
   },
   {
-    key: "FD_ACCESS_AUD",
-    example: "flightdeck.iuma.dev/login",
-    note: "Expected audience claim, verified at the /login bounce path.",
+    key: "GITHUB_APP_ID",
+    kind: "variable",
+    note: "Your GitHub App, used to name the commit that likely caused an issue.",
+  },
+  { key: "SESSION_SECRET", kind: "secret", note: "Signs session cookies." },
+  { key: "API_TOKEN_PEPPER", kind: "secret", note: "Mixed into the stored hashes of API tokens." },
+  { key: "GITHUB_APP_PRIVATE_KEY", kind: "secret", note: "Private key of the GitHub App." },
+  {
+    key: "CLOUDFLARE_R2_ADMIN_TOKEN",
+    kind: "secret",
+    note: "Creates storage buckets and credentials for log export.",
   },
   {
-    key: "FD_INGEST_RATE_LIMIT",
-    example: "5000/min",
-    note: "Per-DSN soft limit before events are sampled away.",
+    key: "TELEGRAM_BOT_TOKEN",
+    kind: "secret",
+    note: "Optional. The bot that sends issue and uptime alerts.",
   },
-  { key: "FD_RETENTION_EVENTS", example: "90d", note: "Overridable per project in Settings." },
 ];
 
 export function SelfHostingPage() {
@@ -133,10 +141,14 @@ export function SelfHostingPage() {
           margin: "0 0 16px",
         }}
       >
-        Environment
+        Configuration
       </h2>
+      <p style={{ fontSize: 14, lineHeight: 1.6, color: "var(--fg2)", margin: "0 0 16px" }}>
+        Storage needs no connection strings: the D1 database, R2 buckets and queues are bound to the
+        Worker in wrangler.jsonc. Variables go in the same file; secrets are set with wrangler.
+      </p>
       <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
-        {ENV_VARS.map((e) => (
+        {SETTINGS.map((e) => (
           <div
             key={e.key}
             style={{
@@ -161,14 +173,14 @@ export function SelfHostingPage() {
             </span>
             <span
               style={{
-                width: 200,
+                width: 90,
                 flex: "none",
                 fontFamily: "var(--font-mono)",
                 fontSize: 12.5,
                 color: "var(--fg2)",
               }}
             >
-              {e.example}
+              {e.kind}
             </span>
             <span style={{ flex: 1, minWidth: 180, fontSize: 13, color: "var(--fg3)" }}>
               {e.note}
