@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.2](https://github.com/iumalabs/flightdeck/compare/v0.16.1...v0.16.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **ingest:** stop counting session updates as new sessions ([#178](https://github.com/iumalabs/flightdeck/issues/178)) ([4ee0435](https://github.com/iumalabs/flightdeck/commit/4ee0435da44d90e055c3839b28206c1e70b2c1cb))
+* **projects:** allow deleting a project and reject duplicate names ([#187](https://github.com/iumalabs/flightdeck/issues/187)) ([f51215d](https://github.com/iumalabs/flightdeck/commit/f51215d32304f8d3b4cc498770d741b1d309f550))
+* **releases:** let sentry-cli delete a release that is in use ([#180](https://github.com/iumalabs/flightdeck/issues/180)) ([6d4fd40](https://github.com/iumalabs/flightdeck/commit/6d4fd40f7608a209e80bd560a5cfcf88bb568f6a))
+* **settings:** list active sentry-cli tokens so they can be revoked ([#179](https://github.com/iumalabs/flightdeck/issues/179)) ([a243ee5](https://github.com/iumalabs/flightdeck/commit/a243ee5b791488252671b102474ee120ceaf2bb0))
+* **site:** list the real configuration on the self-hosting page ([#182](https://github.com/iumalabs/flightdeck/issues/182)) ([9ca044b](https://github.com/iumalabs/flightdeck/commit/9ca044b4dcf30493f164313ebbf74a822080b5f4))
+* **site:** make the public site usable with the keyboard ([#183](https://github.com/iumalabs/flightdeck/issues/183)) ([bb1d813](https://github.com/iumalabs/flightdeck/commit/bb1d8131f4e67d61a569458ee850b597b9c2cd9f))
+
 ## [0.16.1](https://github.com/iumalabs/flightdeck/compare/v0.16.0...v0.16.1) (2026-12-18)
 
 
