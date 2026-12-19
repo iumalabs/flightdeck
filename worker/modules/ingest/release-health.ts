@@ -8,10 +8,13 @@ export interface SessionOutcome {
   status: "exited" | "crashed" | "errored" | "abnormal";
   did: string | null;
   count: number; // sessions this outcome stands for: 1, or a pre-aggregated bucket's own total
+  sid?: string; // absent for a pre-aggregated bucket
+  isUpdate?: boolean; // the session itself was already counted when its `init` item arrived
 }
 
 interface RawSingleSession {
   sid?: string;
+  init?: boolean;
   did?: string;
   status?: string;
   errors?: number;
@@ -31,6 +34,8 @@ interface RawSessionsBatch {
   attrs?: { release?: string; environment?: string };
   aggregates?: RawSessionAggregate[];
 }
+
+const MAX_SID_LENGTH = 64;
 
 function toDateOnly(isoOrEpoch: string | undefined): string {
   const d = isoOrEpoch ? new Date(isoOrEpoch) : new Date(NaN);
@@ -56,6 +61,9 @@ function extractFromSingleSession(payload: RawSingleSession): SessionOutcome[] {
     ? "errored"
     : "abnormal";
 
+  const isUpdate = payload.init !== true;
+  if (isUpdate && status !== "crashed" && status !== "errored") return [];
+
   return [{
     release,
     environment,
@@ -63,6 +71,8 @@ function extractFromSingleSession(payload: RawSingleSession): SessionOutcome[] {
     status,
     did: payload.did ?? null,
     count: 1,
+    sid: typeof payload.sid === "string" ? payload.sid.slice(0, MAX_SID_LENGTH) : undefined,
+    isUpdate,
   }];
 }
 
@@ -126,7 +136,7 @@ export function foldOutcomesIntoCounters(
       sessionsCrashed: 0,
       sessionsErrored: 0,
     };
-    bucket.sessionsTotal += outcome.count;
+    if (!outcome.isUpdate) bucket.sessionsTotal += outcome.count;
     if (outcome.status === "crashed") bucket.sessionsCrashed += outcome.count;
     else if (outcome.status === "errored") bucket.sessionsErrored += outcome.count;
     buckets.set(key, bucket);
@@ -139,7 +149,8 @@ export function foldOutcomesIntoCounters(
 // of sessions/users that did NOT crash.
 export function computeCrashFreeRate(total: number, crashed: number): number | null {
   if (total <= 0) return null;
-  return ((total - crashed) / total) * 100;
+  // A crash can arrive without the item that started its session.
+  return Math.max(0, ((total - crashed) / total) * 100);
 }
 
 // specs/005-releases research.md §6: distinct-user tracking is capped at 10,000 rows per
