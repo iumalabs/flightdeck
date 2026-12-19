@@ -22,6 +22,159 @@ interface ChangelogEntry {
 // off since they carry no user-visible meaning.
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "0.16.1",
+    date: "18 Dec 2026",
+    channel: "patch",
+    channelColor: "#8A8A82",
+    items: [
+      {
+        tag: "fixed",
+        color: "#F1A93C",
+        border: "rgba(241,169,60,.4)",
+        text:
+          "Logs past their 7-day retention are deleted again, and user feedback and per-user release data are now deleted after 90 days.",
+      },
+    ],
+  },
+  {
+    version: "0.16.0",
+    date: "17 Dec 2026",
+    channel: "minor",
+    channelColor: "#8A8A82",
+    items: [
+      {
+        tag: "added",
+        color: LIME,
+        border: "rgba(184,241,53,.4)",
+        text:
+          "Telegram alerts for new and returning issues and for uptime checks, with a chat chosen per project in Settings.",
+      },
+      {
+        tag: "added",
+        color: LIME,
+        border: "rgba(184,241,53,.4)",
+        text:
+          "A resolved issue reopens when it happens again, even if the project does not report releases.",
+      },
+      {
+        tag: "changed",
+        color: "#8A8A82",
+        border: "rgba(138,138,130,.4)",
+        text:
+          "Traces, Logs, Releases, Uptime, Feedback, Alerts and Settings moved to the new interface.",
+      },
+    ],
+  },
+  {
+    version: "0.15.0",
+    date: "17 Dec 2026",
+    channel: "minor",
+    channelColor: "#8A8A82",
+    items: [
+      {
+        tag: "changed",
+        color: "#8A8A82",
+        border: "rgba(138,138,130,.4)",
+        text:
+          "The app was redesigned: larger text, clearer navigation, light and dark themes, and new Overview and Issues screens.",
+      },
+      {
+        tag: "fixed",
+        color: "#F1A93C",
+        border: "rgba(241,169,60,.4)",
+        text:
+          "Compressed and cross-origin SDK requests are accepted, and one malformed item no longer rejects the rest of its envelope.",
+      },
+      {
+        tag: "fixed",
+        color: "#F1A93C",
+        border: "rgba(241,169,60,.4)",
+        text:
+          "Uptime checks run at the interval you set, and targets that cannot be checked are refused when you create them.",
+      },
+    ],
+  },
+  {
+    version: "0.14.1",
+    date: "28 Aug 2026",
+    channel: "patch",
+    channelColor: "#8A8A82",
+    items: [
+      {
+        tag: "fixed",
+        color: "#F1A93C",
+        border: "rgba(241,169,60,.4)",
+        text: "Source maps uploaded by sentry-cli with ~/ paths now match browser stack frames.",
+      },
+    ],
+  },
+  {
+    version: "0.14.0",
+    date: "28 Aug 2026",
+    channel: "minor",
+    channelColor: "#8A8A82",
+    items: [
+      {
+        tag: "added",
+        color: LIME,
+        border: "rgba(184,241,53,.4)",
+        text: "The Traces list can be sorted.",
+      },
+      {
+        tag: "added",
+        color: LIME,
+        border: "rgba(184,241,53,.4)",
+        text:
+          "Issue pages show the environment, user and contexts of an event, and whether the issue came back after being resolved.",
+      },
+      {
+        tag: "fixed",
+        color: "#F1A93C",
+        border: "rgba(241,169,60,.4)",
+        text:
+          "Errors without a stack trace are grouped by type and message instead of all together.",
+      },
+      {
+        tag: "fixed",
+        color: "#F1A93C",
+        border: "rgba(241,169,60,.4)",
+        text: "A malformed source map no longer makes every event that uses it fail.",
+      },
+    ],
+  },
+  {
+    version: "0.13.7",
+    date: "27 Aug 2026",
+    channel: "patch",
+    channelColor: "#8A8A82",
+    items: [
+      {
+        tag: "added",
+        color: LIME,
+        border: "rgba(184,241,53,.4)",
+        text: "Uptime checks can be edited and deleted.",
+      },
+      {
+        tag: "added",
+        color: LIME,
+        border: "rgba(184,241,53,.4)",
+        text: "Issues can be filtered by status, so resolved ones stay reachable.",
+      },
+      {
+        tag: "added",
+        color: LIME,
+        border: "rgba(184,241,53,.4)",
+        text: "Each issue, trace, release, uptime check and feedback item has its own link.",
+      },
+      {
+        tag: "fixed",
+        color: "#F1A93C",
+        border: "rgba(241,169,60,.4)",
+        text: "Lists and back links in the app can be reached with the keyboard.",
+      },
+    ],
+  },
+  {
     version: "0.13.5",
     date: "26 Aug 2026",
     channel: "patch",
