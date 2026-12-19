@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import type { Session } from "../lib/use-session.ts";
+import { formatAbsolute } from "../lib/format.ts";
 import { useAction } from "../lib/use-action.ts";
+import { useApi } from "../lib/use-api.ts";
 import {
   ActionNotice,
   Button,
@@ -267,57 +269,81 @@ function GitHub({ projectId }: { projectId: string }) {
   );
 }
 
+interface ActiveToken {
+  id: string;
+  createdAt: string;
+  createdBy: string | null;
+}
+
 function ApiToken({ projectId }: { projectId: string }) {
   const { busy, notice, run } = useAction();
   const [token, setToken] = useState<{ id: string; token: string } | null>(null);
   const path = `/projects/${projectId}/api-tokens`;
+  const active = useApi<ActiveToken[]>(path);
 
   const generate = async () => {
     const res = await run({ method: "POST", path }, {
       failure: "Couldn't create a token. Try again.",
     });
-    if (res) setToken(await res.json());
+    if (!res) return;
+    setToken(await res.json());
+    active.reload();
   };
 
-  const revoke = async () => {
-    const revoked = await run({ method: "DELETE", path: `${path}/${token?.id}` }, {
+  const revoke = async (id: string) => {
+    const revoked = await run({ method: "DELETE", path: `${path}/${id}` }, {
       success: "Token revoked.",
       failure: "Couldn't revoke the token. Try again.",
     });
-    if (revoked) setToken(null);
+    if (!revoked) return;
+    if (token?.id === id) setToken(null);
+    active.reload();
   };
 
   return (
-    <Section title="sentry-cli token">
+    <Section title="sentry-cli tokens">
       <div className="fd-card fd-card-pad fd-form">
         <div className="fd-muted">
-          Lets sentry-cli create releases and upload source maps. Pass it as{" "}
+          Let sentry-cli create releases and upload source maps. Pass one as{" "}
           <code className="fd-mono">SENTRY_AUTH_TOKEN</code>, with{" "}
           <code className="fd-mono">SENTRY_URL</code> set to this site.
         </div>
         {token && (
           <div role="status">
-            <p style={{ margin: "0 0 10px" }}>
-              Copy the token now: it is shown only once, and can be revoked only until you leave
-              this page.
-            </p>
+            <p style={{ margin: "0 0 10px" }}>Copy the token now: it is shown only once.</p>
             <CopyBlock code={token.token} label="API token" />
           </div>
         )}
         <div>
-          <div className="fd-actions">
-            <Button variant="primary" disabled={busy} onClick={generate}>Generate token</Button>
-            {token && (
-              <ConfirmButton
-                label="Revoke this token"
-                confirmLabel="Confirm revoke"
-                disabled={busy}
-                onConfirm={revoke}
-              />
-            )}
-          </div>
+          <Button variant="primary" disabled={busy} onClick={generate}>Generate token</Button>
           <ActionNotice notice={notice} />
         </div>
+        {active.error && (
+          <div className="fd-actions">
+            <span>Couldn't load the active tokens.</span>
+            <Button onClick={active.reload}>Try again</Button>
+          </div>
+        )}
+        {active.data?.length === 0 && <div className="fd-muted">No active tokens.</div>}
+        {active.data && active.data.length > 0 && (
+          <ul className="fd-list" aria-label="Active tokens">
+            {active.data.map((item) => (
+              <li key={item.id} className="fd-row fd-token">
+                <span>
+                  Created {formatAbsolute(item.createdAt)}
+                  {item.createdBy && ` by ${item.createdBy}`}
+                  {item.id === token?.id && " (shown above)"}
+                </span>
+                <ConfirmButton
+                  label="Revoke"
+                  confirmLabel="Confirm revoke"
+                  disabled={busy}
+                  onConfirm={() => revoke(item.id)}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
     </Section>
   );
