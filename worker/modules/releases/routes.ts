@@ -598,6 +598,24 @@ export const apiTokensRoutes = new Hono<
 
 apiTokensRoutes.use("*", sessionAuth);
 
+// Active tokens only, and never the secret or its hash: enough to tell them apart and revoke one.
+apiTokensRoutes.get("/:id/api-tokens", async (c) => {
+  const { results } = await c.env.DB
+    .prepare(
+      `SELECT t.id, t.created_at, u.email FROM api_tokens t
+       LEFT JOIN users u ON u.sub = t.created_by
+       WHERE t.project_id = ?1 AND t.revoked_at IS NULL
+       ORDER BY t.created_at DESC`,
+    )
+    .bind(c.req.param("id"))
+    .all<{ id: string; created_at: string; email: string | null }>();
+  return c.json((results ?? []).map((row) => ({
+    id: row.id,
+    createdAt: row.created_at,
+    createdBy: row.email,
+  })));
+});
+
 apiTokensRoutes.post("/:id/api-tokens", async (c) => {
   const projectId = c.req.param("id");
   const identity = c.get("identity");

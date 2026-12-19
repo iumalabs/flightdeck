@@ -63,6 +63,13 @@ automatically).
 
 **Response `200`**: `{ "status": "resolved", "resolvedReleaseId": "string", "resolvedMode": "string" }`.
 
+## `GET /api/internal/projects/{id}/api-tokens`
+
+Lists the project's active tokens, newest first, so any of them can be revoked later (issue #148).
+
+**Response `200`**: `[{ "id": "string", "createdAt": "string", "createdBy": "string | null" }]`. The
+raw token and its hash are never included.
+
 ## `POST /api/internal/projects/{id}/api-tokens`
 
 Generates a new API token for the project (research.md §4).
