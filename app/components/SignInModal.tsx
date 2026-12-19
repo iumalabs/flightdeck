@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { loginHref } from "../lib/login.ts";
 
 export interface SignInModalProps {
@@ -6,14 +7,38 @@ export interface SignInModalProps {
 }
 
 export function SignInModal({ open, onClose }: SignInModalProps) {
-  if (!open) return null;
+  return open ? <SignInDialog onClose={onClose} /> : null;
+}
+
+// A native modal dialog keeps focus inside, closes on Escape and returns focus to the opener.
+function SignInDialog({ onClose }: { onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  // A layout effect is cleaned up while the dialog is still in the page; closing it later would not
+  // return focus.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
 
   return (
-    <div
+    <dialog
+      ref={ref}
+      aria-labelledby="sign-in-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
       style={{
+        boxSizing: "border-box",
+        width: "100%",
+        height: "100%",
+        maxWidth: "none",
+        maxHeight: "none",
+        border: 0,
+        color: "inherit",
         position: "fixed",
         inset: 0,
-        zIndex: 60,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -51,9 +76,14 @@ export function SignInModal({ open, onClose }: SignInModalProps) {
           >
             FlightDeck
           </span>
-          <span
+          <button
+            type="button"
+            aria-label="Close"
             onClick={onClose}
             style={{
+              padding: 6,
+              border: 0,
+              background: "none",
               marginLeft: "auto",
               color: "var(--fg3)",
               cursor: "pointer",
@@ -62,10 +92,11 @@ export function SignInModal({ open, onClose }: SignInModalProps) {
             }}
           >
             ×
-          </span>
+          </button>
         </div>
 
         <h2
+          id="sign-in-title"
           style={{
             fontFamily: "var(--font-display)",
             fontSize: 23,
@@ -133,6 +164,6 @@ export function SignInModal({ open, onClose }: SignInModalProps) {
           No account? Ask an admin to add your email to the FlightDeck access policy.
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
