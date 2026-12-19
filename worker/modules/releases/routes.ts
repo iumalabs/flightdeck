@@ -27,6 +27,7 @@ export const releasesCliRoutes = new Hono<
 releasesCliRoutes.use("*", apiTokenAuth);
 
 const MAX_SOURCE_MAP_BYTES = 5_000_000;
+const R2_DELETE_LIMIT = 1_000;
 
 interface CreateReleaseBody {
   version?: string;
@@ -274,9 +275,12 @@ async function getReleaseForProject(
   return row ? toCliReleaseView(row) : null;
 }
 
-// `sentry-cli releases delete <version>`.
-async function deleteReleaseForProject(
+// `sentry-cli releases delete <version>`. Everything that references the release goes with it, in
+// one batch: D1 enforces foreign keys (issue #147). Issues resolved in it stay resolved, but no
+// longer wait for a later release before they can reopen.
+export async function deleteReleaseForProject(
   db: D1Database,
+  sourceMaps: R2Bucket,
   projectId: string,
   version: string,
   actorSub: string,
@@ -287,7 +291,30 @@ async function deleteReleaseForProject(
     .first<{ id: string }>();
 
   if (release) {
-    await db.prepare(`DELETE FROM releases WHERE id = ?1`).bind(release.id).run();
+    const { results: maps } = await db
+      .prepare(`SELECT DISTINCT r2_object_key FROM source_maps WHERE release_id = ?1`)
+      .bind(release.id)
+      .all<{ r2_object_key: string }>();
+
+    await db.batch(
+      [
+        `UPDATE issues SET resolved_release_id = NULL, resolved_mode = NULL
+         WHERE resolved_release_id = ?1`,
+        `DELETE FROM source_maps WHERE release_id = ?1`,
+        `DELETE FROM release_health WHERE release_id = ?1`,
+        `DELETE FROM release_health_users WHERE release_id = ?1`,
+        `DELETE FROM release_commits WHERE release_id = ?1`,
+        `DELETE FROM deploys WHERE release_id = ?1`,
+        `DELETE FROM releases WHERE id = ?1`,
+      ].map((sql) => db.prepare(sql).bind(release.id)),
+    );
+
+    // Object keys contain the project and version, so no other release uses them.
+    const keys = (maps ?? []).map((map) => map.r2_object_key);
+    for (let i = 0; i < keys.length; i += R2_DELETE_LIMIT) {
+      await sourceMaps.delete(keys.slice(i, i + R2_DELETE_LIMIT));
+    }
+
     await db
       .prepare(`INSERT INTO audit_log (id, actor_sub, action, before_json) VALUES (?1, ?2, ?3, ?4)`)
       .bind(
@@ -321,7 +348,13 @@ releasesCliRoutes.get("/organizations/:orgSlug/releases/:version/", async (c) =>
 releasesCliRoutes.delete("/organizations/:orgSlug/releases/:version/", async (c) => {
   const apiToken = c.get("apiToken");
   const version = c.req.param("version");
-  await deleteReleaseForProject(c.env.DB, apiToken.projectId, version, apiToken.createdBy);
+  await deleteReleaseForProject(
+    c.env.DB,
+    c.env.SOURCE_MAPS,
+    apiToken.projectId,
+    version,
+    apiToken.createdBy,
+  );
   return c.body(null, 204);
 });
 
@@ -359,7 +392,13 @@ releasesCliRoutes.delete("/projects/:orgSlug/:projectSlug/releases/:version/", a
     return c.text("Forbidden", 403);
   }
   const version = c.req.param("version");
-  await deleteReleaseForProject(c.env.DB, apiToken.projectId, version, apiToken.createdBy);
+  await deleteReleaseForProject(
+    c.env.DB,
+    c.env.SOURCE_MAPS,
+    apiToken.projectId,
+    version,
+    apiToken.createdBy,
+  );
   return c.body(null, 204);
 });
 
