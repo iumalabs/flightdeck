@@ -65,6 +65,12 @@ test("a full sentry-cli release flow (create, upload-sourcemaps, finalize) succe
   expect(finalize.status()).toBe(200);
   const finalizeBody = await finalize.json() as { dateReleased: string | null };
   expect(finalizeBody.dateReleased).not.toBeNull();
+
+  // The source map references the release, which used to make this a 500 (issue #147).
+  const remove = await request.delete(`/api/0/organizations/anyorg/releases/${version}/`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  expect(remove.status()).toBe(204);
 });
 
 // issue #142's exact live repro: a real `sentry-cli releases files <version> upload-sourcemaps`
