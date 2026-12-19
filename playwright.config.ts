@@ -4,6 +4,8 @@ import { FAKE_TELEGRAM_PORT, FAKE_TELEGRAM_TOKEN } from "./tests/contract/suppor
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // Tests also write to the local D1 file from outside the Worker, and parallel ones hit SQLITE_BUSY.
+  workers: 1,
   fullyParallel: true,
   // "list" for local/CI console output; the HTML report is only written to disk (never
   // auto-opened, including locally) so CI has something to upload as an artifact for a failed
