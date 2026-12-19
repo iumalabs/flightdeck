@@ -101,6 +101,16 @@ export async function handleLogIngestBatch(
         continue;
       }
 
+      // Logs still queued when their project was deleted: stored, they would never be cleaned up.
+      const project = await env.DB
+        .prepare(`SELECT 1 FROM projects WHERE id = ?1`)
+        .bind(projectId)
+        .first();
+      if (!project) {
+        message.ack();
+        continue;
+      }
+
       // Submission-level de-duplication (T044, data-model.md's Log Batch validation rules) — a
       // client retry of the same envelope submission or Cloudflare Queues' at-least-once
       // redelivery of this exact message must not write a second `log_batches`/`log_batches_fts`

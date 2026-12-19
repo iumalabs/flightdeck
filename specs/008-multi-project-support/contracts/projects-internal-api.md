@@ -6,7 +6,8 @@ Control-plane (constitution Principle I), `sessionAuth`-gated, unchanged from ev
 
 **Request**: `{ "name": "string", "baseUrl"?: "string" }`. `baseUrl` was added by issue #72.
 
-**Behavior**: rejects an empty/missing `name` with `400`. Generates `dsn_public_key` via
+**Behavior**: rejects an empty/missing `name` with `400`, and a name another project already has
+(ignoring letter case) with `409` (issue #150). Generates `dsn_public_key` via
 `lower(hex(randomblob(16)))` (research.md §3), writes `audit_log` (`action: "project.create"`) in
 the same transaction as the insert.
 
@@ -40,6 +41,15 @@ user-initiated check-create uses, plus a `seeded: true` marker).
 
 `dsn` is the full DSN string, `{host}` derived from the request's own URL (research.md §3) — correct
 in local/preview/production alike.
+
+## `DELETE /api/internal/projects/{id}` (issue #150)
+
+Permanently deletes the project, its telemetry (including the stored log and source map objects) and
+its settings, and writes `audit_log` (`action: "project.delete"`). The id is never reused. A log
+export token is revoked first; the export bucket with its log copies stays.
+
+`204` when deleted, `404` when there is no such project, `502` when the export token could not be
+revoked, in which case nothing is deleted.
 
 ## `GET /api/internal/projects` (existing, unchanged)
 

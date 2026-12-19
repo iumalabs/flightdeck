@@ -153,6 +153,42 @@ test("a missing name is rejected with 400", async ({ request }) => {
   expect(res.status()).toBe(400);
 });
 
+// === issue #150 — unique names and deletion ===
+
+test("a name that is already taken is rejected with 409", async ({ request }) => {
+  const name = `contract-duplicate-${crypto.randomUUID().slice(0, 8)}`;
+  await createProject(request, name);
+  const res = await request.post("/api/internal/v1/projects", {
+    headers: { Cookie: await sessionCookie() },
+    data: { name: ` ${name.toUpperCase()} ` },
+  });
+  expect(res.status()).toBe(409);
+});
+
+test("DELETE removes a project with data, and its DSN stops working", async ({ request }) => {
+  const headers = { Cookie: await sessionCookie() };
+  const name = `contract-delete-${crypto.randomUUID().slice(0, 8)}`;
+  const project = await createProject(request, name, "http://127.0.0.1:9");
+  await ingestError(request, project.id, dsnKeyOf(project.dsn), "Boom");
+  const path = `/api/internal/v1/projects/${project.id}`;
+
+  expect((await request.delete(path)).status()).toBe(403);
+  expect((await request.delete(path, { headers })).status()).toBe(204);
+  expect((await request.delete(path, { headers })).status()).toBe(404);
+
+  const list = await request.get("/api/internal/v1/projects", { headers });
+  const { projects } = await list.json() as { projects: { id: string }[] };
+  expect(projects.some((p) => p.id === project.id)).toBe(false);
+  const ingest = await request.post(
+    `/api/${project.id}/envelope?sentry_key=${dsnKeyOf(project.dsn)}&sentry_version=7`,
+    { data: buildErrorEnvelope(crypto.randomUUID(), "Boom") },
+  );
+  expect(ingest.ok()).toBe(false);
+
+  const again = await createProject(request, name);
+  expect(Number(again.id)).toBeGreaterThan(Number(project.id));
+});
+
 // === issue #72 — baseUrl-driven default uptime check seeding ===
 
 test("project creation without baseUrl seeds no uptime checks", async ({ request }) => {
