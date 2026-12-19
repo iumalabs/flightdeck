@@ -36,6 +36,10 @@ jobs:
       - name: Install Playwright browsers
         run: deno task test:e2e:install
 
+      # The suite runs against a local database, which starts empty on every runner.
+      - name: Create the local database
+        run: deno task db:migrations:apply:preview:local
+
       - name: Run e2e suite
         run: deno task test:e2e
 
