@@ -262,6 +262,8 @@ test("environment, user, and contexts surface on the issue list/detail, and a re
   await page.getByText("Resolve", { exact: true }).click();
   await expect(page.getByText("Resolved", { exact: true })).toBeVisible();
 
+  // Releases are ordered by creation time in whole seconds; a fast runner gets here within one.
+  await page.waitForTimeout(1_000);
   await request.post("/api/0/organizations/anyorg/releases/", {
     headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
     data: { version: releaseB, projects: ["1"] },
