@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.17.0](https://github.com/iumalabs/flightdeck/compare/v0.16.2...v0.17.0) (2026-12-25)
+
+
+### Features
+
+* **access:** let only admins change projects, credentials and roles ([#195](https://github.com/iumalabs/flightdeck/issues/195)) ([5e2ebb3](https://github.com/iumalabs/flightdeck/commit/5e2ebb337cd2be79e8a4f6adf3b84ef9567c9a5c))
+* **ingest:** remove secrets from telemetry before storing it ([#198](https://github.com/iumalabs/flightdeck/issues/198)) ([6200daa](https://github.com/iumalabs/flightdeck/commit/6200daa1075182f2126584330d8aa52e6ea33336))
+* **issues:** browse every stored event of an issue ([#213](https://github.com/iumalabs/flightdeck/issues/213)) ([e25987d](https://github.com/iumalabs/flightdeck/commit/e25987d504e62de2158dbda14e83ab26094f9205))
+* **issues:** ignore, change several at once, page and refresh the list ([#212](https://github.com/iumalabs/flightdeck/issues/212)) ([57cea1d](https://github.com/iumalabs/flightdeck/commit/57cea1db48a9040df48ed5e4ef06a2bb0b084372))
+* **projects:** replace a leaked DSN key without losing events ([#200](https://github.com/iumalabs/flightdeck/issues/200)) ([bbac29a](https://github.com/iumalabs/flightdeck/commit/bbac29a35ba3250b3717e4913b6956371d6d757b))
+* **settings:** show the audit log on an Activity screen ([#199](https://github.com/iumalabs/flightdeck/issues/199)) ([8299aaf](https://github.com/iumalabs/flightdeck/commit/8299aafd6488bea86c6cfcc4601b1a76694b7d7d))
+* **settings:** split Settings into sections with their own address ([#217](https://github.com/iumalabs/flightdeck/issues/217)) ([25e84d7](https://github.com/iumalabs/flightdeck/commit/25e84d7b9921ee1c22077a0ca37c8b52879a90b2))
+* **traces:** add a time axis and start times to the waterfall ([#218](https://github.com/iumalabs/flightdeck/issues/218)) ([2584231](https://github.com/iumalabs/flightdeck/commit/2584231385186a7af5aadb5df82ecf03c2811428))
+* **ui:** show slow operations, feedback and release health on Overview ([#219](https://github.com/iumalabs/flightdeck/issues/219)) ([cb104f0](https://github.com/iumalabs/flightdeck/commit/cb104f057c8b0b5dd3d73f074a676395470aa6fd))
+
+
+### Bug Fixes
+
+* **deploy:** make main deployable again and unblock D1 migrations ([#211](https://github.com/iumalabs/flightdeck/issues/211)) ([3a7110d](https://github.com/iumalabs/flightdeck/commit/3a7110de4d6b480e1955cec07c66c952710f4e71))
+
 ## [0.16.2](https://github.com/iumalabs/flightdeck/compare/v0.16.1...v0.16.2) (2026-12-19)
 
 
