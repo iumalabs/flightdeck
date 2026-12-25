@@ -12,6 +12,7 @@ import { uptimeRoutes } from "./modules/uptime/routes.ts";
 import { runDueUptimeChecks } from "./modules/uptime/schedule.ts";
 import { telegramRoutes } from "./modules/alerts/routes.ts";
 import type { TelegramEnv } from "./modules/alerts/telegram.ts";
+import { auditRoutes } from "./modules/identity/audit-routes.ts";
 import { feedbackRoutes } from "./modules/feedback/routes.ts";
 import { handleDialogGet, handleDialogPost } from "./modules/feedback/dialog.ts";
 import {
@@ -92,6 +93,7 @@ app.route("/", loginRoute);
 // hardcoded path — neither is FlightDeck's to renumber.
 app.route("/api/internal/v1", identityRoutes);
 app.route("/api/internal/v1/issues", issuesRoutes);
+app.route("/api/internal/v1/audit-log", auditRoutes);
 app.route("/api/internal/v1/projects", projectsRoutes);
 app.route("/api/internal/v1/projects", githubRoutes);
 app.route("/api/internal/v1/projects", logExportRoutes);
