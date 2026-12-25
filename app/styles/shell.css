@@ -810,6 +810,43 @@ th[aria-sort] .fd-sort {
   outline-offset: -2px;
 }
 
+.fd-selectable {
+  display: flex;
+}
+
+.fd-shell .fd-selectable > .fd-issue {
+  flex: 1;
+  min-width: 0;
+  padding-left: 0;
+}
+
+.fd-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 14px 0 20px;
+  cursor: pointer;
+}
+
+.fd-check input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent-text);
+  cursor: pointer;
+}
+
+.fd-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin-bottom: 8px;
+  color: var(--fg2);
+  font-size: 14px;
+}
+
 .fd-issue-title {
   font-size: 15px;
   font-weight: 600;
@@ -1035,6 +1072,14 @@ details.fd-frame[open] > summary::after {
     grid-template-columns: minmax(0, 1fr) 56px;
     gap: 12px;
     padding: 14px 16px;
+  }
+
+  .fd-shell .fd-selectable > .fd-issue {
+    padding-left: 0;
+  }
+
+  .fd-check {
+    padding: 0 12px 0 16px;
   }
 
   .fd-issue-trend {

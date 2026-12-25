@@ -20,17 +20,18 @@ function trendStart(now: Date): string {
   return `${fillTrend(new Map(), now)[0].date} 00:00:00`;
 }
 
-export async function loadProjectTrends(
+export async function loadTrends(
   db: D1Database,
-  projectId: string,
+  issueIds: string[],
   now = new Date(),
 ): Promise<Map<string, TrendPoint[]>> {
   const { results } = await db
     .prepare(
       `SELECT issue_id, date(received_at) AS day, COUNT(*) AS count FROM events
-       WHERE project_id = ?1 AND received_at >= ?2 GROUP BY issue_id, day`,
+       WHERE issue_id IN (SELECT value FROM json_each(?1)) AND received_at >= ?2
+       GROUP BY issue_id, day`,
     )
-    .bind(projectId, trendStart(now))
+    .bind(JSON.stringify(issueIds), trendStart(now))
     .all<{ issue_id: string; day: string; count: number }>();
 
   const byIssue = new Map<string, Map<string, number>>();

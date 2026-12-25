@@ -6,7 +6,9 @@ import { deriveCulpritFrame } from "../ingest/fingerprint.ts";
 import { resolveOrCreateRelease } from "../ingest/release-lookup.ts";
 import { lookupSuspectCommit } from "../github/suspect-commit.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
-import { fillTrend, loadIssueTrend, loadProjectTrends } from "./trend.ts";
+import { listIssues, parseFilter, summarizeIssues } from "./list.ts";
+import { changeStatus, parseStatusChange } from "./status.ts";
+import { loadIssueTrend } from "./trend.ts";
 
 interface Env {
   DB: D1Database;
@@ -33,63 +35,27 @@ interface IssueRow {
   resolved_mode: string | null;
 }
 
-// List-only shape: adds the latest event's environment, selected via a correlated subquery (see
-// LATEST_EVENT_ENVIRONMENT_SQL) rather than a stored column on `issues` itself.
-interface IssueListRow extends IssueRow {
-  environment: string | null;
-}
-
-// Correlated subquery (issue #129) — the latest event's `environment` column, using the same
-// idx_events_issue_received (issue_id, received_at DESC) index the detail route's latest-event
-// lookup relies on, so this stays cheap per row.
-const LATEST_EVENT_ENVIRONMENT_SQL =
-  `(SELECT environment FROM events WHERE events.issue_id = issues.id ORDER BY received_at DESC LIMIT 1) AS environment`;
-
 // contracts/internal-api.md (specs/002-error-monitoring), scoped by ?project= (specs/008-multi-
-// project-support research.md §2 — this route previously had NO project filter at all).
-// specs/005-releases: defaults to the active-issues view (status = 'unresolved', spec.md
-// Acceptance Scenario 1) — ?status=all shows everything, including resolved ones.
+// project-support research.md §2). Shows unresolved issues unless ?status= says otherwise.
 issuesRoutes.get("/", async (c) => {
   const project = await resolveRequestedProject(c.env.DB, c.req.query("project") ?? null);
-  if (!project) return c.json({ issues: [] });
+  if (!project) return c.json({ issues: [], total: 0, environments: [] });
+  return c.json(await listIssues(c.env.DB, project.id, parseFilter((name) => c.req.query(name))));
+});
 
-  const showAll = c.req.query("status") === "all";
-  const { results } = await c.env.DB
-    .prepare(
-      showAll
-        ? `SELECT id, title, culprit, level, event_count, first_seen, last_seen, status, resolved_mode,
-             ${LATEST_EVENT_ENVIRONMENT_SQL}
-           FROM issues WHERE project_id = ?1 ORDER BY last_seen DESC`
-        : `SELECT id, title, culprit, level, event_count, first_seen, last_seen, status, resolved_mode,
-             ${LATEST_EVENT_ENVIRONMENT_SQL}
-           FROM issues WHERE project_id = ?1 AND status = 'unresolved' ORDER BY last_seen DESC`,
-    )
-    .bind(project.id)
-    .all<IssueListRow>();
+issuesRoutes.get("/summary", async (c) => {
+  const project = await resolveRequestedProject(c.env.DB, c.req.query("project") ?? null);
+  if (!project) return c.text("Not Found", 404);
+  return c.json(await summarizeIssues(c.env.DB, project.id));
+});
 
-  const now = new Date();
-  const trends = await loadProjectTrends(c.env.DB, project.id, now);
-  const emptyTrend = fillTrend(new Map(), now);
-
-  return c.json({
-    issues: (results ?? []).map((row) => ({
-      id: row.id,
-      title: row.title,
-      culprit: row.culprit,
-      level: row.level,
-      eventCount: row.event_count,
-      firstSeen: row.first_seen,
-      lastSeen: row.last_seen,
-      status: row.status,
-      // A "regressed" indicator is inferred from the current state (data-model.md,
-      // specs/005-releases research.md §9) — unresolved but with a resolution history.
-      regressed: row.status === "unresolved" && row.resolved_mode !== null,
-      // issue #129 — the latest event's environment, null when no event carried one (or none
-      // retained).
-      environment: row.environment,
-      trend: trends.get(row.id) ?? emptyTrend,
-    })),
-  });
+issuesRoutes.post("/status", async (c) => {
+  const change = parseStatusChange(await c.req.json().catch(() => null));
+  if (!change) return c.text("Bad Request", 400);
+  const project = await resolveRequestedProject(c.env.DB, c.req.query("project") ?? null);
+  if (!project) return c.text("Not Found", 404);
+  const changed = await changeStatus(c.env.DB, project.id, c.get("identity").sub, change);
+  return c.json({ status: change.status, changed });
 });
 
 interface EventRow {
@@ -282,23 +248,21 @@ issuesRoutes.post("/:id/resolve", async (c) => {
     releaseId = latest?.id ?? null;
   }
 
-  await c.env.DB
-    .prepare(
-      `UPDATE issues SET status = 'resolved', resolved_release_id = ?2, resolved_mode = ?3 WHERE id = ?1`,
-    )
-    .bind(id, releaseId, body.mode)
-    .run();
-
-  const identity = c.get("identity");
-  await c.env.DB
-    .prepare(`INSERT INTO audit_log (id, actor_sub, action, after_json) VALUES (?1, ?2, ?3, ?4)`)
-    .bind(
-      crypto.randomUUID(),
-      identity.sub,
-      "issue.resolve",
-      JSON.stringify({ issueId: id, mode: body.mode, releaseId }),
-    )
-    .run();
+  await c.env.DB.batch([
+    c.env.DB
+      .prepare(
+        `UPDATE issues SET status = 'resolved', resolved_release_id = ?2, resolved_mode = ?3 WHERE id = ?1`,
+      )
+      .bind(id, releaseId, body.mode),
+    c.env.DB
+      .prepare(`INSERT INTO audit_log (id, actor_sub, action, after_json) VALUES (?1, ?2, ?3, ?4)`)
+      .bind(
+        crypto.randomUUID(),
+        c.get("identity").sub,
+        "issue.resolve",
+        JSON.stringify({ issueId: id, mode: body.mode, releaseId }),
+      ),
+  ]);
 
   return c.json({ status: "resolved", resolvedReleaseId: releaseId, resolvedMode: body.mode });
 });

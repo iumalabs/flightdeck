@@ -19,9 +19,24 @@ export interface Issue {
   trend: TrendPoint[];
 }
 
-export function IssueRow({ issue }: { issue: Issue }) {
+export interface IssueSelection {
+  selected: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+}
+
+function IssueRow({ issue, selection }: { issue: Issue; selection?: IssueSelection }) {
   return (
-    <li className="fd-row">
+    <li className={`fd-row${selection ? " fd-selectable" : ""}`}>
+      {selection && (
+        <label className="fd-check">
+          <input
+            type="checkbox"
+            aria-label={`Select ${issue.title}`}
+            checked={selection.selected.has(issue.id)}
+            onChange={() => selection.onToggle(issue.id)}
+          />
+        </label>
+      )}
       <Link href={pathFor("issues", issue.id)} className="fd-issue">
         <div style={{ minWidth: 0 }}>
           <div className="fd-issue-title fd-truncate">{issue.title}</div>
@@ -29,6 +44,7 @@ export function IssueRow({ issue }: { issue: Issue }) {
             <LevelBadge level={issue.level} />
             {issue.regressed && <Badge tone="danger">Regressed</Badge>}
             {issue.status === "resolved" && <Badge tone="success">Resolved</Badge>}
+            {issue.status === "ignored" && <Badge>Ignored</Badge>}
             {issue.environment && <Badge>{issue.environment}</Badge>}
             <span>
               Last seen <TimeAgo value={issue.lastSeen} />
@@ -54,13 +70,15 @@ export function IssueRow({ issue }: { issue: Issue }) {
   );
 }
 
-export function IssueList({ issues }: { issues: Issue[] }) {
+export function IssueList(
+  { issues, selection }: { issues: Issue[]; selection?: IssueSelection },
+) {
   return (
     <ul
       className="fd-card"
       style={{ listStyle: "none", margin: 0, padding: 0, overflow: "hidden" }}
     >
-      {issues.map((issue) => <IssueRow key={issue.id} issue={issue} />)}
+      {issues.map((issue) => <IssueRow key={issue.id} issue={issue} selection={selection} />)}
     </ul>
   );
 }

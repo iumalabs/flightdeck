@@ -11,14 +11,17 @@ Deno.test("every action the Worker records has a readable description", () => {
         const source = Deno.readTextFileSync(new URL(entry.name, dir));
         for (const insert of source.split("INTO audit_log").slice(1)) {
           const action = insert.match(/["'](\w+\.\w+)["']/);
-          assert(action, `no action found after an audit_log insert in ${entry.name}`);
-          actions.add(action[1]);
+          // Without an action after the insert, the file picks one from a table: take them all.
+          const found = action ? [action] : [...source.matchAll(/["'](\w+\.\w+)["']/g)];
+          assert(found.length > 0, `no action found for an audit_log insert in ${entry.name}`);
+          for (const [, name] of found) actions.add(name);
         }
       }
     }
   };
   visit(new URL("../../worker/modules/", import.meta.url));
   assert(actions.size > 15);
+  assert(actions.has("issue.ignore"));
   for (const action of actions) assertNotEquals(describeAction(action), action);
   assertEquals(describeAction("future.action"), "future.action");
 });
