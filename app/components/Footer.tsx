@@ -22,7 +22,7 @@ export function Footer() {
         }}
       >
         <span style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, color: "var(--fg3)" }}>
-          © 2026 IUMA Labs · FlightDeck
+          © 2026 IUMA Labs · FlightDeck v{__APP_VERSION__}
         </span>
         <span style={{ fontFamily: "var(--font-mono)", fontSize: 11.5, color: "var(--fg3)" }}>
           flightdeck.iuma.dev
