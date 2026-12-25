@@ -101,7 +101,7 @@ only** — not "All traffic", which would also gate the public marketing site.
 | `CLOUDFLARE_R2_ADMIN_TOKEN` |   ✅    | Provisions per-project R2 export credentials (Module 4). Not required for log ingest/search/live-tail. |
 | `API_TOKEN_PEPPER`          |   ✅    | HMAC key Module 5 signs API tokens with.                                                               |
 | `PUBLIC_URL`                |         | Address used for links in Telegram alerts. Without it, messages carry no link.                         |
-| `TELEGRAM_BOT_TOKEN`        |   ✅    | Optional. Token of the bot that sends alerts; each project picks its chat in Settings.                 |
+| `TELEGRAM_BOT_TOKEN`        |   ✅    | Optional. Token of the bot that sends alerts; each project picks its chat in Settings → Integrations.  |
 
 Every secret is set via `wrangler versions secret put <NAME>` (no `--env` flag — see the comment in
 `wrangler.jsonc`), never as a plain `var`. Copy `.dev.vars.example` to `.dev.vars` (gitignored) for

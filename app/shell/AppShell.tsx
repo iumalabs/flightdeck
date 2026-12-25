@@ -25,8 +25,6 @@ import { FeedbackDetailScreen, FeedbackScreen } from "./FeedbackScreen.tsx";
 import { ActivityScreen } from "./ActivityScreen.tsx";
 import { AlertsScreen } from "./AlertsScreen.tsx";
 import { SettingsScreen } from "./SettingsScreen.tsx";
-import { TelegramSettings } from "./TelegramSettings.tsx";
-import { DeleteProject } from "./DeleteProject.tsx";
 import { InstallSdkScreen } from "./InstallSdkScreen.tsx";
 
 export interface AppShellProps {
@@ -152,8 +150,8 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
 
   const switchProject = (id: string) => {
     selectProject(id);
-    // The open item belongs to the project being left.
-    if (detailId) navigate(pathFor(screen));
+    // The open item belongs to the project being left. Sections of Settings exist for every project.
+    if (detailId && screen !== "settings") navigate(pathFor(screen));
   };
 
   const renderScreen = () => {
@@ -208,31 +206,24 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
         return <ActivityScreen />;
       case "settings":
         return (
-          <>
-            <SettingsScreen
-              session={session}
-              project={project}
-              onProjectChanged={projectsRequest.reload}
-              onProjectCreated={(next) => {
-                setCreated((prev) => [...prev, next]);
-                selectProject(next.id);
-              }}
-            />
-            {session.role === "admin" && <TelegramSettings project={project} />}
-            {session.role === "admin" && project && (
-              <DeleteProject
-                project={project}
-                onDeleted={(id) => {
-                  setCreated((prev) => prev.filter((p) => p.id !== id));
-                  // Selected before the list reloads: a missing selection would remount the screen
-                  // and lose the result shown on it.
-                  const next = projects.find((p) => p.id !== id);
-                  if (next) selectProject(next.id);
-                  projectsRequest.reload();
-                }}
-              />
-            )}
-          </>
+          <SettingsScreen
+            section={detailId}
+            session={session}
+            project={project}
+            onProjectChanged={projectsRequest.reload}
+            onProjectCreated={(next) => {
+              setCreated((prev) => [...prev, next]);
+              selectProject(next.id);
+            }}
+            onProjectDeleted={(id) => {
+              setCreated((prev) => prev.filter((p) => p.id !== id));
+              // Selected before the list reloads: a missing selection would remount the screen
+              // and lose the result shown on it.
+              const next = projects.find((p) => p.id !== id);
+              if (next) selectProject(next.id);
+              projectsRequest.reload();
+            }}
+          />
         );
       case "setup":
         return <InstallSdkScreen project={project} />;

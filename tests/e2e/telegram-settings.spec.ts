@@ -17,10 +17,10 @@ test("a project is connected to a Telegram chat from a link that names it, teste
     const project = await created.json();
 
     const page = await context.newPage();
-    await page.goto(`/web-app/settings?project=${project.id}`);
+    await page.goto(`/web-app/settings/integrations?project=${project.id}`);
     await page.getByRole("button", { name: "Find chats" }).click();
     // The parameter is consumed, so a reload does not undo a later switch of project.
-    await expect(page).toHaveURL(/\/web-app\/settings$/);
+    await expect(page).toHaveURL(/\/web-app\/settings\/integrations$/);
 
     await page.getByRole("button", { name: "Send alerts to Ops" }).click();
     await expect(page.getByText(`Alerts for ${name} go to Ops.`)).toBeVisible();

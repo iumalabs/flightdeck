@@ -369,6 +369,36 @@
   color: var(--accent-text);
 }
 
+.fd-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 28px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.fd-shell .fd-tabs a {
+  padding: 10px 14px;
+  border-bottom: 2px solid transparent;
+  color: var(--fg2);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.fd-shell .fd-tabs a:hover {
+  color: var(--fg);
+}
+
+.fd-shell .fd-tabs a:focus-visible {
+  outline-offset: -2px;
+}
+
+.fd-shell .fd-tabs a[aria-current] {
+  border-bottom-color: var(--accent-text);
+  color: var(--accent-text);
+}
+
 .fd-toolbar {
   display: flex;
   flex-wrap: wrap;

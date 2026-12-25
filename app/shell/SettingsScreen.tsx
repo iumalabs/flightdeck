@@ -9,12 +9,17 @@ import {
   Button,
   ConfirmButton,
   CopyBlock,
+  Empty,
   Facts,
   Field,
   PageHeader,
   Section,
 } from "../ui/ui.tsx";
+import { DeleteProject } from "./DeleteProject.tsx";
 import { Members } from "./Members.tsx";
+import { TelegramSettings } from "./TelegramSettings.tsx";
+import { Link } from "../lib/navigation.tsx";
+import { pathFor } from "./paths.ts";
 
 interface Project {
   id: string;
@@ -23,47 +28,121 @@ interface Project {
   dsnRotating?: boolean;
 }
 
+export const SETTINGS_SECTIONS = ["project", "integrations", "people", "account"] as const;
+export type SettingsSection = typeof SETTINGS_SECTIONS[number];
+
+const SECTION_LABELS: Record<SettingsSection, string> = {
+  project: "Project",
+  integrations: "Integrations",
+  people: "People",
+  account: "Account",
+};
+
 export interface SettingsScreenProps {
+  /** From the address; anything unknown shows the first section. */
+  section: string | null;
   session: Session;
   project: Project | null;
   onProjectChanged: () => void;
   onProjectCreated: (project: Project) => void;
+  onProjectDeleted: (id: string) => void;
 }
 
-export function SettingsScreen(
-  { session, project, onProjectChanged, onProjectCreated }: SettingsScreenProps,
-) {
-  const isAdmin = session.role === "admin";
+export function SettingsScreen({ section, session, ...project }: SettingsScreenProps) {
+  if (session.role !== "admin") {
+    return (
+      <div>
+        <PageHeader title="Settings" />
+        <Account session={session} />
+        <p className="fd-muted">
+          Project settings are managed by admins. An admin can change your role in Settings, People.
+        </p>
+      </div>
+    );
+  }
+  const current = SETTINGS_SECTIONS.find((name) => name === section) ?? "project";
   return (
     <div>
       <PageHeader title="Settings" />
-      <Section title="Your account">
-        <div className="fd-card fd-card-pad fd-form">
-          <Facts
-            facts={[["Email", session.email], ["Role", session.role], ["Identifier", session.sub]]}
-          />
-        </div>
-      </Section>
-      {isAdmin ? <Members ownSub={session.sub} /> : (
-        <p className="fd-muted">
-          Project settings are managed by admins. An admin can change your role on this page.
-        </p>
-      )}
-      {isAdmin && <CreateProject onCreated={onProjectCreated} />}
-      {isAdmin && project && (
-        // Secrets and results shown for one project must not stay on screen for the next.
+      <nav className="fd-tabs" aria-label="Settings sections">
+        {SETTINGS_SECTIONS.map((name) => (
+          <Link
+            key={name}
+            href={pathFor("settings", name)}
+            aria-current={name === current ? "page" : undefined}
+          >
+            {SECTION_LABELS[name]}
+          </Link>
+        ))}
+      </nav>
+      {current === "project" && <ProjectSection {...project} />}
+      {current === "integrations" && <Integrations project={project.project} />}
+      {current === "people" && <Members ownSub={session.sub} />}
+      {current === "account" && <Account session={session} />}
+    </div>
+  );
+}
+
+function Account({ session }: { session: Session }) {
+  return (
+    <Section title="Your account">
+      <div className="fd-card fd-card-pad fd-form">
+        <Facts
+          facts={[["Email", session.email], ["Role", session.role], ["Identifier", session.sub]]}
+        />
+      </div>
+    </Section>
+  );
+}
+
+function ProjectName({ project, note }: { project: Project; note: string }) {
+  return (
+    <header style={{ marginBottom: 24 }}>
+      <h2 className="fd-h1" style={{ fontSize: 22 }}>{project.name}</h2>
+      <p className="fd-sub">{note}</p>
+    </header>
+  );
+}
+
+function ProjectSection(
+  { project, onProjectChanged, onProjectCreated, onProjectDeleted }: Omit<
+    SettingsScreenProps,
+    "section" | "session"
+  >,
+) {
+  return (
+    <>
+      {project && (
         <div key={project.id}>
-          <header style={{ margin: "48px 0 24px" }}>
-            <h2 className="fd-h1" style={{ fontSize: 22 }}>{project.name}</h2>
-            <p className="fd-sub">Settings below apply to this project only.</p>
-          </header>
+          <ProjectName project={project} note="The key your app sends data with." />
           <DsnKey project={project} onChanged={onProjectChanged} />
-          <SourceMaps projectId={project.id} />
-          <GitHub projectId={project.id} />
-          <ApiToken projectId={project.id} />
-          <LogExport projectId={project.id} />
         </div>
       )}
+      <CreateProject onCreated={onProjectCreated} />
+      {project && <DeleteProject project={project} onDeleted={onProjectDeleted} />}
+    </>
+  );
+}
+
+function Integrations({ project }: { project: Project | null }) {
+  if (!project) {
+    return (
+      <Empty
+        title="No project yet"
+        body="Integrations belong to a project."
+        action={<Link href={pathFor("settings")}>Create a project</Link>}
+      />
+    );
+  }
+  return (
+    // Secrets and results shown for one project must not stay on screen for the next.
+    <div key={project.id}>
+      <ProjectName project={project} note="These connections belong to this project only." />
+      <TelegramSettings project={project} />
+      <GitHub projectId={project.id} />
+      <ApiToken projectId={project.id} />
+      <SourceMaps projectId={project.id} />
+      <LogExport projectId={project.id} />
     </div>
   );
 }

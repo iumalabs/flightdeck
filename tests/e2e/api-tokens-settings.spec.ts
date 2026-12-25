@@ -13,7 +13,7 @@ test("a sentry-cli token can still be revoked after the page is reloaded (issue 
   const project = await created.json();
 
   const page = await context.newPage();
-  await page.goto(`/web-app/settings?project=${project.id}`);
+  await page.goto(`/web-app/settings/integrations?project=${project.id}`);
   await expect(page.getByText("No active tokens.")).toBeVisible();
   await page.getByRole("button", { name: "Generate token" }).click();
   const rows = page.getByRole("list", { name: "Active tokens" }).getByRole("listitem");
