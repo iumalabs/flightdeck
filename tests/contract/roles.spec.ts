@@ -25,6 +25,8 @@ test("a member reads everything but cannot change projects, credentials or roles
     ["post", "/projects"],
     ["post", "/projects/"],
     ["delete", "/projects/1"],
+    ["post", "/projects/1/dsn/rotate"],
+    ["delete", "/projects/1/dsn/previous"],
     ["post", "/projects/1/source-maps"],
     ["delete", "/projects/1/source-maps/x"],
     ["post", "/projects/1/github/connect"],

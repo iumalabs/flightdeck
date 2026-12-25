@@ -40,6 +40,7 @@ interface Project {
   id: string;
   name: string;
   dsn: string;
+  dsnRotating?: boolean;
 }
 
 const LABELS: Record<Screen, string> = {
@@ -203,6 +204,7 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
             <SettingsScreen
               session={session}
               project={project}
+              onProjectChanged={projectsRequest.reload}
               onProjectCreated={(next) => {
                 setCreated((prev) => [...prev, next]);
                 selectProject(next.id);
