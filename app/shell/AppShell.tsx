@@ -83,7 +83,7 @@ function Logo() {
 }
 
 export function AppShell({ session, signOut, navigate, pathname }: AppShellProps) {
-  const { screen, detailId } = parsePathname(pathname);
+  const { screen, detailId, eventId } = parsePathname(pathname);
   const [theme, setTheme] = useTheme();
 
   const projectsRequest = useApi<{ projects: Project[] }>("/projects");
@@ -174,7 +174,15 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
         return <OverviewScreen session={session} project={project} />;
       case "issues":
         return detailId
-          ? <IssueDetailScreen issueId={detailId} projectId={projectId} onViewTrace={openTrace} />
+          ? (
+            <IssueDetailScreen
+              key={detailId}
+              issueId={detailId}
+              eventId={eventId}
+              projectId={projectId}
+              onViewTrace={openTrace}
+            />
+          )
           : <IssuesScreen projectId={projectId} />;
       case "traces":
         return detailId
