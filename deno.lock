@@ -14,7 +14,7 @@
     "npm:@types/react@^19.3.4": "19.3.4",
     "npm:@vitejs/plugin-react@^6.3.1": "6.4.0_vite@8.4.6",
     "npm:aws4fetch@^1.0.20": "1.0.20",
-    "npm:hono@^4.13.0": "4.13.1",
+    "npm:hono@^5.0.3": "5.0.5",
     "npm:jose@^6.3.1": "6.3.1",
     "npm:playwright@*": "1.66.1",
     "npm:react-dom@^19.3.1": "19.3.1_react@19.3.1",
@@ -1034,8 +1034,8 @@
       "os": ["darwin"],
       "scripts": true
     },
-    "hono@4.13.1": {
-      "integrity": "sha512-kdJoFVv2xmayw6cY09H7AbMJMt8Jn5jdlEdXsP7AGBdF2DIptVlKlOLKXP41yPip4/a3yQPv9gVcJYI8YY04dw=="
+    "hono@5.0.5": {
+      "integrity": "sha512-mvf36xYOsOlniL5LK7y1wyFKoF3YjoMDn82/IXNgTsYy9XXkpgr3/sfasrgo+ezNMwFjdS9uTOIjiHvtSztumw=="
     },
     "jose@6.3.1": {
       "integrity": "sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg=="
@@ -1449,7 +1449,7 @@
       "npm:@types/react@^19.3.4",
       "npm:@vitejs/plugin-react@^6.3.1",
       "npm:aws4fetch@^1.0.20",
-      "npm:hono@^4.13.0",
+      "npm:hono@^5.0.3",
       "npm:jose@^6.3.1",
       "npm:react-dom@^19.3.1",
       "npm:react@^19.3.1",
