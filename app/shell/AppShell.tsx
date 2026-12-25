@@ -22,6 +22,7 @@ import { ReleaseDetailScreen } from "./ReleaseDetailScreen.tsx";
 import { UptimeScreen } from "./UptimeScreen.tsx";
 import { CheckDetailScreen } from "./CheckDetailScreen.tsx";
 import { FeedbackDetailScreen, FeedbackScreen } from "./FeedbackScreen.tsx";
+import { ActivityScreen } from "./ActivityScreen.tsx";
 import { AlertsScreen } from "./AlertsScreen.tsx";
 import { SettingsScreen } from "./SettingsScreen.tsx";
 import { TelegramSettings } from "./TelegramSettings.tsx";
@@ -50,6 +51,7 @@ const LABELS: Record<Screen, string> = {
   uptime: "Uptime",
   feedback: "Feedback",
   alerts: "Alerts",
+  activity: "Activity",
   settings: "Settings",
   setup: "Install SDK",
 };
@@ -58,7 +60,7 @@ const NAV_GROUPS: { label: string; screens: Screen[] }[] = [
   { label: "Monitor", screens: ["overview", "issues", "traces", "logs"] },
   { label: "Ship", screens: ["releases", "uptime"] },
   { label: "Respond", screens: ["feedback", "alerts"] },
-  { label: "Workspace", screens: ["settings", "setup"] },
+  { label: "Workspace", screens: ["activity", "settings", "setup"] },
 ];
 
 const THEMES: { value: ThemeChoice; label: string }[] = [
@@ -193,6 +195,8 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
           : <FeedbackScreen projectId={projectId} />;
       case "alerts":
         return <AlertsScreen projectId={projectId} />;
+      case "activity":
+        return <ActivityScreen />;
       case "settings":
         return (
           <>
