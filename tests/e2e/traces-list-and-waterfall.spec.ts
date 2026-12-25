@@ -117,7 +117,13 @@ test("traces list -> waterfall -> linked error -> issue detail -> back to trace"
   await operationRow.click();
 
   await expect(page.getByRole("heading", { name: uniqueOpName })).toBeVisible();
-  await expect(page.getByText("SELECT * FROM carts WHERE id = ?")).toBeVisible();
+  const span = page.getByRole("listitem").filter({ hasText: "SELECT * FROM carts WHERE id = ?" });
+  await expect(span).toContainText("+100 ms");
+  await expect(span).toContainText("200 ms");
+  await expect(page.getByRole("listitem").filter({ hasText: "Whole trace" })).toContainText(
+    "500 ms",
+  );
+  await expect(page.getByText("300 ms", { exact: true })).toBeVisible();
 
   await expect(page.getByText("Errors during this trace")).toBeVisible();
   const linkedErrorRow = page.getByText(new RegExp(`^${uniqueTitle}:`));
