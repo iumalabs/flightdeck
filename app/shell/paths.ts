@@ -9,6 +9,7 @@ export const SCREENS = [
   "uptime",
   "feedback",
   "alerts",
+  "activity",
   "settings",
   "setup",
 ] as const;

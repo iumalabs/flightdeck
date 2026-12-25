@@ -8,6 +8,7 @@ const PATHS = {
   uptime: "M3 12h4l3-8 4 16 3-8h4",
   feedback: "M4 5h16v11H9l-5 4z",
   alerts: "M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4",
+  activity: "M12 7v5l3.5 2M12 21a9 9 0 1 0-9-9M3 5v7h7",
   settings:
     "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1",
   setup: "M8 7l-5 5 5 5M16 7l5 5-5 5",

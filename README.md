@@ -79,6 +79,11 @@ A DSN key can never manage releases, and an API token can never submit anonymous
 are hashed (HMAC with a server-side pepper); the raw value is shown once, at generation time, and
 never again.
 
+Before telemetry is stored, well-known secrets in it are replaced with `[Filtered]`: values whose
+name says so (passwords, tokens, API keys, cookies, `Authorization`), and private keys, JWTs,
+credentials in URLs and card numbers found in text. This is a safety net, not a guarantee: an SDK
+should still not send what must stay secret. Emails, user ids and IP addresses are kept.
+
 **Required manual post-deploy step**: Preview URLs default to public. Restrict them via **Workers &
 Pages → flightdeck → Access tab → Protect this Worker behind Access**, scope set to **Previews
 only** — not "All traffic", which would also gate the public marketing site.

@@ -18,6 +18,7 @@ import {
   parseTransactionPayload,
 } from "./envelope.ts";
 import { computeFingerprint, deriveCulprit, deriveTitle } from "./fingerprint.ts";
+import { scrub, scrubLogRecord } from "./scrub.ts";
 import { resolveStackTrace } from "./sourcemap.ts";
 import { extractTraceContext } from "./trace-context.ts";
 import { extractSessionOutcomes } from "./release-health.ts";
@@ -235,7 +236,7 @@ async function processItem(
       (record): record is RawLogRecord =>
         typeof record?.timestamp === "number" && typeof record?.level === "string" &&
         typeof record?.body === "string",
-    );
+    ).map(scrubLogRecord);
     if (records.length === 0) return; // an unparseable/empty log item is dropped, not fatal
 
     // The envelope's OWN event_id, read from the envelope HEADER (Sentry protocol) — distinct
@@ -310,11 +311,13 @@ async function processItem(
       projectId: project.id,
       traceId,
       sdkEventId: transaction.event_id,
-      name: transaction.transaction_info?.transaction ?? transaction.transaction ?? "unknown",
+      name: scrub(
+        transaction.transaction_info?.transaction ?? transaction.transaction ?? "unknown",
+      ),
       op: transaction.contexts?.trace?.op ?? null,
       startTimestamp: transaction.start_timestamp,
       timestamp: transaction.timestamp,
-      spans: transaction.spans ?? [],
+      spans: scrub(transaction.spans ?? []),
     };
     const serializedBytes = new TextEncoder().encode(JSON.stringify(queued)).length;
     if (serializedBytes > MAX_QUEUE_MESSAGE_BYTES) {
@@ -347,21 +350,25 @@ async function processItem(
 
   if (!isEventItem(item)) return; // other item types are accepted-and-skipped (research.md §2)
 
-  const event = parseEventPayload(item) as EventPayload | null;
-  if (!event || !event.event_id) return; // an unparseable/incomplete event item is dropped, not fatal to the rest of the envelope
+  const received = parseEventPayload(item) as EventPayload | null;
+  if (!received || !received.event_id) return; // an unparseable/incomplete event item is dropped, not fatal to the rest of the envelope
 
   // Source-map resolution runs BEFORE fingerprinting (research.md §5) — a no-op stub until User
   // Story 3, but the call site is already in the correct pipeline position.
-  const exceptionValue = event.exception?.values?.at(-1);
+  const exceptionValue = received.exception?.values?.at(-1);
   if (exceptionValue?.stacktrace?.frames) {
     exceptionValue.stacktrace.frames = await resolveStackTrace(
       c.env.DB,
       c.env.SOURCE_MAPS,
       project.id,
-      event.release,
+      received.release,
       exceptionValue.stacktrace.frames,
     );
   }
+
+  // After source maps, which are looked up by the original file name, and before the title and the
+  // fingerprint, which may quote a message that contains a secret.
+  const event = scrub(received);
 
   const fingerprint = computeFingerprint(event);
   const title = deriveTitle(event);
