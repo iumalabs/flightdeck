@@ -789,7 +789,7 @@ th[aria-sort] .fd-sort {
 
 .fd-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
   margin-bottom: 24px;
 }
@@ -1081,6 +1081,10 @@ details.fd-frame[open] > summary::after {
 /* --- small screens --- */
 
 @media (max-width: 1080px) {
+  .fd-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .fd-facts-first {
     order: -1;
   }
@@ -1092,6 +1096,18 @@ details.fd-frame[open] > summary::after {
 }
 
 @media (max-width: 860px) {
+  .fd-tiles {
+    gap: 10px;
+  }
+
+  .fd-shell .fd-tile {
+    padding: 14px 16px;
+  }
+
+  .fd-tile-value {
+    font-size: 24px;
+  }
+
   .fd-shell {
     display: block;
   }
