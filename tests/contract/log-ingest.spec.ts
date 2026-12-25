@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { getDsnKey } from "./support/dsn-key.ts";
 import { mintTestSession } from "../e2e/support/session.ts";
 
-// Contract tests against a real wrangler dev (Module 3's established async-queue-polling pattern,
+// Contract tests against a real vite preview (Module 3's established async-queue-polling pattern,
 // research.md §10, specs/004-structured-logs) — hand-crafted "log" envelope items matching
 // contracts/log-ingest-api.md's grammar.
 

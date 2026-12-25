@@ -1,9 +1,6 @@
 # Secrets — never committed
 .env
 .env.*
-# Exception: .env.development holds only CLOUDFLARE_ENV=preview (not a credential) — committed so
-# local dev works out of the box.
-!.env.development
 .dev.vars
 *.pem
 
@@ -13,14 +10,9 @@
 # Deno
 .deno/
 
-# Wrangler
-.wrangler/
+# Cloudflare build output, generated types and local databases
+.cloudflare/
 node_modules/
-
-# Build output
-dist/
-.vite/
-app/.vite/
 
 # Test artifacts
 coverage/

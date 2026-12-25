@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { executeSql } from "../support/d1.ts";
 import { getDsnKey } from "./support/dsn-key.ts";
 import { mintTestSession } from "../e2e/support/session.ts";
 
@@ -47,29 +48,7 @@ async function sessionCookieHeader(): Promise<string> {
 }
 
 async function deleteEventsForIssue(issueId: string): Promise<void> {
-  const command = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      "npm:wrangler",
-      "d1",
-      "execute",
-      "flightdeck-preview",
-      "--local",
-      "--env",
-      "preview",
-      "--command",
-      `DELETE FROM events WHERE issue_id = '${issueId}'`,
-    ],
-    stdout: "piped",
-    stderr: "piped",
-  });
-  const { success, stderr } = await command.output();
-  if (!success) {
-    throw new Error(
-      `wrangler d1 execute (delete events) failed: ${new TextDecoder().decode(stderr)}`,
-    );
-  }
+  await executeSql(`DELETE FROM events WHERE issue_id = '${issueId}'`);
 }
 
 async function findIssueIdByTitle(

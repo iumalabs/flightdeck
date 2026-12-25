@@ -10,7 +10,7 @@ import { CONTRACT_TEST_ACTOR, ensureContractTestActor } from "../contract/suppor
 test("filling in Base URL when creating a project seeds default uptime checks visible on the Uptime screen", async ({ browser, baseURL }) => {
   // A real local HTTP server (same "local listener the contract test controls" pattern
   // tests/contract/uptime-checks.spec.ts and projects-api.spec.ts already establish with
-  // Deno.serve) — wrangler dev's real fetch() can reach a plain loopback listener, so this proves
+  // Deno.serve) — vite preview's real fetch() can reach a plain loopback listener, so this proves
   // the whole flow (form -> POST /api/internal/v1/projects -> live health probe -> seeded checks)
   // without depending on any real external network target.
   const server = Deno.serve({ hostname: "127.0.0.1", port: 0 }, (req) => {

@@ -25,7 +25,7 @@ test("GET /login without a Cloudflare Access assertion is rejected, fail closed"
 // Cloudflare Access's own redirect back to /login performs) has `Sec-Fetch-Mode: navigate`, and
 // Cloudflare's static-asset layer serves the SPA's index.html for such navigations to any
 // unmatched path (not_found_handling: single-page-application) BEFORE the Worker itself runs,
-// unless the path is listed in `assets.run_worker_first` (wrangler.jsonc). /login was missing
+// unless the path is listed in `assets.runWorkerFirst` (cloudflare.config.ts). /login was missing
 // from that list, so the real login flow silently landed back on the marketing homepage instead
 // of ever reaching worker/auth/login-route.ts.
 test("a real browser navigation to /login reaches the Worker, not the SPA fallback", async ({ page }) => {

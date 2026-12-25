@@ -98,11 +98,11 @@ function TelegramConnection({ project }: { project: { id: string; name: string }
           and store its token as a Worker secret:
         </p>
         <CopyBlock
-          code="deno run -A npm:wrangler versions secret put TELEGRAM_BOT_TOKEN"
+          code="deno run -A npm:cf workers secrets update TELEGRAM_BOT_TOKEN --worker flightdeck"
           label="Command"
         />
         <p className="fd-muted" style={{ marginBottom: 0 }}>
-          The token takes effect with the next deployment.
+          The token takes effect at once.
         </p>
       </>
     );

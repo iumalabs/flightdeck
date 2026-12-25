@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { executeSql } from "../support/d1.ts";
 import { mintTestSession } from "./support/session.ts";
 import { getDsnKey } from "../contract/support/dsn-key.ts";
 import { CONTRACT_TEST_ACTOR, ensureContractTestActor } from "../contract/support/seed-actor.ts";
@@ -22,29 +23,7 @@ function buildEnvelope(eventId: string, payload: Record<string, unknown>): strin
 // waiting on/re-exercising the actual retention cron job (already covered by
 // tests/unit/retention.test.ts).
 async function deleteEventsForIssue(issueId: string): Promise<void> {
-  const command = new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      "npm:wrangler",
-      "d1",
-      "execute",
-      "flightdeck-preview",
-      "--local",
-      "--env",
-      "preview",
-      "--command",
-      `DELETE FROM events WHERE issue_id = '${issueId}'`,
-    ],
-    stdout: "piped",
-    stderr: "piped",
-  });
-  const { success, stderr } = await command.output();
-  if (!success) {
-    throw new Error(
-      `wrangler d1 execute (delete events) failed: ${new TextDecoder().decode(stderr)}`,
-    );
-  }
+  await executeSql(`DELETE FROM events WHERE issue_id = '${issueId}'`);
 }
 
 async function findIssueIdByTitle(

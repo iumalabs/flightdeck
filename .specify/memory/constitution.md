@@ -1,29 +1,13 @@
 <!--
 Sync Impact Report
 ==================
-Version change: 1.2.0 → 1.3.0
-Modified principles: n/a (no Core Principle changed)
-Modified sections: Product Scope & Module Roadmap — item 8, "Multi-project
-  support", extended to document a real, already-implemented post-hoc
-  capability (GitHub issue #72, plus issue #75's follow-up fix) that shipped
-  entirely through the GitHub-issue workflow, never through /speckit-specify:
-  project creation optionally accepts a `baseUrl`, which seeds a default root
-  HTTP uptime check always, plus a `/health`-or-`/api/health` check only when a
-  live probe confirms a real, distinct endpoint rather than an app's catch-all
-  response (e.g. an SPA fallback route). This is a MINOR bump (existing
-  roadmap item's guidance materially expanded), not a Core Principle change —
-  the capability is directly governed by, and fully consistent with,
-  Principle V's shared-module rule (seeding reuses the existing
-  uptime/create-check.ts helper rather than reimplementing check insertion)
-  and Principle X's admin-mutation audit-log rule (each seeded check gets its
-  own check.create audit_log row); nothing here contradicts an existing
-  principle. specs/008-multi-project-support/spec.md and plan.md were
-  backfilled in the same change to document this already-shipped, already-
-  tested behavior.
+Version change: 1.3.0 → 1.3.1
+Modified principles: I and IX — name `cloudflare.config.ts` and the `cf`
+  command instead of `wrangler.jsonc` and `wrangler` (issue #206). The rule itself is
+  unchanged, so this is a PATCH bump.
 Added sections: n/a
 Removed sections: n/a
-Templates requiring alignment: none — this change touches roadmap prose only,
-  no principle or gate structure changed.
+Templates requiring alignment: none.
 Follow-up TODOs: none.
 -->
 
@@ -42,7 +26,7 @@ them — a route serving both purposes is a constitution violation:
   and equivalents). MUST be publicly reachable on the production custom domain with no Cloudflare
   Access gate — an SDK running in a customer's production environment cannot complete an interactive
   login. Ingest authenticates via the DSN's embedded public key (Principle III), never via Access.
-  `workers_dev: false` MUST hold from the first commit, exactly as it would for an Access-only
+  `workersDev: false` MUST hold from the first commit, exactly as it would for an Access-only
   product — this principle is about which routes require _Access_, not about tolerating the bare
   `*.workers.dev` URL. Preview URLs follow the same manual post-deploy restriction FlareTower
   documents. **Rationale**: Conflating these two surfaces is the single most likely way to either
@@ -164,7 +148,7 @@ Ingested telemetry (stack traces, breadcrumbs, request/user context) MAY contain
 Worker `console.log`/`console.error` output MUST NOT include ingested event payloads or DSN keys —
 logging is for FlightDeck's own operational behavior, not a mirror of customer data. Secrets
 (Cloudflare API tokens, signing keys, IdP-related values) MUST be stored only as Worker secrets
-(`wrangler secret put` / `wrangler versions secret put`), never as plain `vars` in `wrangler.jsonc`,
+(`cf workers secrets update`), never as plain text bindings in `cloudflare.config.ts`,
 never committed, and never accepted through the web UI. D1 access from application code MUST go
 through the shared data-access module (Principle V) rather than ad hoc queries scattered per route,
 so retention and access rules stay enforceable in one place. Event/log/trace retention windows are
@@ -287,8 +271,7 @@ Actions runs `fmt`/`lint`/`typecheck`/unit-test/build as PR gates on every pull 
 forks (this is a public repository with an unrestricted `pull_request` trigger, so a fork PR's code
 MUST NOT run on a self-hosted runner). Release-please branch names MUST stay short (`release`, not a
 per-component prefixed name) to match Cloudflare Workers Builds' production-branch configuration.
-`workers_dev:
-false` and the Preview-URL Access-restriction requirement (Principle I) apply from the
+`workersDev: false` and the Preview-URL Access-restriction requirement (Principle I) apply from the
 first deploy onward.
 
 ## Governance
@@ -315,4 +298,4 @@ against this constitution before implementation begins. Deviations discovered du
 MUST be raised for resolution (either fixing the implementation or amending the constitution) before
 merge, not silently absorbed.
 
-**Version**: 1.3.0 | **Ratified**: 2026-08-21 | **Last Amended**: 2026-08-26
+**Version**: 1.3.1 | **Ratified**: 2026-08-21 | **Last Amended**: 2026-12-25

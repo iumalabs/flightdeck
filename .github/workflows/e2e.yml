@@ -38,7 +38,7 @@ jobs:
 
       # The suite runs against a local database, which starts empty on every runner.
       - name: Create the local database
-        run: deno task db:migrations:apply:preview:local
+        run: deno task db:migrations:apply:local
 
       - name: Run e2e suite
         run: deno task test:e2e

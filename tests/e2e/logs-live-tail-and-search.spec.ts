@@ -101,7 +101,7 @@ test("a retried envelope submission (same header event_id) does not broadcast it
   await expect(page.getByText(uniqueBody)).toBeVisible();
 
   // The retry is recognized by the log_batches row that the queue consumer writes, and the queue
-  // holds a batch for up to 5 seconds (wrangler.jsonc's max_batch_timeout), so wait for the line to
+  // holds a batch for up to 5 seconds (cloudflare.config.ts's maxBatchTimeout), so wait for the line to
   // become searchable.
   await expect.poll(async () => {
     const res = await context.request.get(`/api/internal/v1/logs/search?q=${uniqueBody}`);

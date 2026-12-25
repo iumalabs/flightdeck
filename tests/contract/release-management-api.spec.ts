@@ -4,7 +4,7 @@ import { mintTestSession } from "../e2e/support/session.ts";
 import { getDsnKey } from "./support/dsn-key.ts";
 import { CONTRACT_TEST_ACTOR, ensureContractTestActor } from "./support/seed-actor.ts";
 
-// Contract tests against a real wrangler dev — hand-crafted requests matching
+// Contract tests against a real vite preview — hand-crafted requests matching
 // contracts/release-management-api.md's confirmed wire format (research.md §8), not a real
 // sentry-cli binary dependency in CI (reserved for quickstart.md's manual validation step).
 
@@ -288,7 +288,7 @@ test("session ingest correctly aggregates into adoption/crash-free figures for a
   // Adoption is windowed to "recent" sessions (SC-002, T046 — specs/005-releases) — this release's
   // just-ingested sessions are the only session data attributed to a release created in THIS test
   // run within that window, so its share of recent sessions is a positive, bounded percentage, not
-  // null/zero. Not asserted as exactly 100: a locally-reused wrangler dev instance may carry other
+  // null/zero. Not asserted as exactly 100: a locally-reused vite preview instance may carry other
   // same-day releases' session data from earlier local runs into the same window.
   expect(adoptionPercent).not.toBeNull();
   expect(adoptionPercent as number).toBeGreaterThan(0);

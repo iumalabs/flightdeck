@@ -67,7 +67,7 @@ const app = new Hono<{ Bindings: Env; Variables: { identity: SessionIdentity } }
 // Hono's default error response with zero diagnostic detail (the exact "generic 500, no way to
 // tell failure causes apart" symptom that issue described) and, worse, nothing logged it anywhere
 // — a real gap on a platform whose entire purpose is surfacing errors. `console.error` here is
-// what a `wrangler tail`/Workers Logs session actually needs to see to pin down which write path
+// what a `cf observability tail`/Workers Logs session actually needs to see to pin down which write path
 // is throwing and why; the response body stays a generic message (never the raw exception) so an
 // internal detail is never leaked to the client.
 app.onError((err, c) => {

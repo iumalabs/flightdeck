@@ -6,7 +6,7 @@ import { getDsnKey } from "./support/dsn-key.ts";
 // as trace-ingest.spec.ts / log-ingest.spec.ts).
 import { mintTestSession } from "../e2e/support/session.ts";
 
-// Contract tests against a real wrangler dev (research.md's testing rationale,
+// Contract tests against a real vite preview (research.md's testing rationale,
 // specs/002-error-monitoring) — hand-crafted envelope bodies matching contracts/ingest-api.md's
 // grammar exactly, rather than requiring a full SDK install in the test harness. The demo
 // project's DSN key is read from the local D1 database at test setup time rather than hardcoded,

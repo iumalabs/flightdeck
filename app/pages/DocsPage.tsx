@@ -85,7 +85,7 @@ sentry-cli releases finalize web@$GIT_SHA`,
     title: "Access control",
     body:
       "The dashboard sits behind Cloudflare Access — FlightDeck trusts the verified identity from an Access-gated login exchange, verifies the resulting JWT, and maps it to a member record. Ingest endpoints stay public and are authenticated by the DSN key instead.",
-    code: `# conceptual — see wrangler.jsonc / .dev.vars.example for the live values
+    code: `# conceptual — see cloudflare.config.ts / .dev.vars.example for the live values
 TEAM_DOMAIN = "https://your-team.cloudflareaccess.com"
 POLICY_AUD  = "<this application's Access AUD tag>"`,
   },

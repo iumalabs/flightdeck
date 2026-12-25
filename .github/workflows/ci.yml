@@ -39,7 +39,7 @@ jobs:
       - name: typecheck
         run: |
           find app worker tests -type f \( -name "*.ts" -o -name "*.tsx" \) -print0 | xargs -0 deno check
-          deno check vite.config.ts
+          deno check vite.config.ts cloudflare.config.ts
 
       - name: unit tests
         run: deno task test
@@ -47,9 +47,9 @@ jobs:
       - name: build
         run: deno task build
 
-      # Publishes nothing and needs no credentials. Catches a build that wrangler cannot deploy.
+      # Publishes nothing and needs no credentials. Catches a build that cannot be deployed.
       - name: deploy dry run
-        run: deno task --eval "wrangler deploy --env production --dry-run"
+        run: deno task deploy:production --dry-run
 
       - name: changelog currency check
         # Never fails the build (issue #104) — see scripts/check-changelog-current.ts's own header

@@ -98,7 +98,7 @@ test("traces list -> waterfall -> linked error -> issue detail -> back to trace"
   expect(errIngest.status()).toBe(200);
 
   // Bounded wait for the queue consumer's async write (research.md §9) — comfortably past
-  // max_batch_timeout (5s, wrangler.jsonc), not an unbounded poll.
+  // maxBatchTimeout (5s, cloudflare.config.ts), not an unbounded poll.
   await new Promise((resolve) => setTimeout(resolve, 7000));
 
   const token = await mintTestSession({

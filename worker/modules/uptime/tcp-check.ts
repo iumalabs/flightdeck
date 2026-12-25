@@ -2,7 +2,7 @@ import type { CheckOutcome } from "./http-check.ts";
 
 // TCP check execution via the Workers runtime's built-in socket API (research.md §2) — a
 // dynamic import, not a static one: "cloudflare:sockets" only resolves inside the actual Workers
-// runtime (real `wrangler dev`/deployed), not under plain `deno test`, so a static import here
+// runtime (real `vite preview`/deployed), not under plain `deno test`, so a static import here
 // would break `deno test`'s module resolution for anything that imports this file, even indirectly
 // and even when this function is never called. Verified live via contract tests, not a unit test.
 const CLOUDFLARE_UNREACHABLE =
