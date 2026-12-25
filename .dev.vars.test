@@ -1,0 +1,7 @@
+# Used by the Playwright suites only (`--mode test`). Fixed test values, never real credentials.
+# Must match tests/e2e/support/constants.ts and tests/contract/support/telegram.ts.
+SESSION_SECRET=e2e-only-secret-never-deployed
+API_TOKEN_PEPPER=e2e-only-pepper-never-deployed
+TELEGRAM_BOT_TOKEN=123:contract-test-only
+TELEGRAM_API_URL=http://127.0.0.1:8791
+PUBLIC_URL=https://flightdeck.example

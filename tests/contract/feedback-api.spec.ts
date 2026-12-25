@@ -3,7 +3,7 @@ import { mintTestSession } from "../e2e/support/session.ts";
 import { getDsnKey } from "./support/dsn-key.ts";
 import { CONTRACT_TEST_ACTOR, ensureContractTestActor } from "./support/seed-actor.ts";
 
-// Contract tests against a real wrangler dev (specs/007-user-feedback quickstart.md) — both ingest
+// Contract tests against a real vite preview (specs/007-user-feedback quickstart.md) — both ingest
 // surfaces: the envelope-based widget path (extends Module 2's existing endpoint) and the
 // crash-report dialog's GET/POST pair (contracts/feedback-ingest-api.md's confirmed real wire
 // shape, research.md §1).

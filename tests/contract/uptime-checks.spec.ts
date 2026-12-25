@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { mintTestSession } from "../e2e/support/session.ts";
 import { CONTRACT_TEST_ACTOR, ensureContractTestActor } from "./support/seed-actor.ts";
 
-// Contract tests against a real wrangler dev (specs/006-uptime-monitoring quickstart.md) —
+// Contract tests against a real vite preview (specs/006-uptime-monitoring quickstart.md) —
 // exercises check creation, manual trigger (constitution Principle V's shared runCheck()), and
 // incident-aware alerting through the real dashboard API, matching the established pattern from
 // Modules 2-5's own contract suites.
@@ -79,9 +79,9 @@ test("a manually-triggered HTTP check against a reachable target reports up", as
 // production domain, proving the HTTP-check mechanism itself correctly reaches a real external
 // target end-to-end. This does NOT reproduce the same-zone subrequest-loop rejection the issue
 // was actually about — that's a property of the real deployed Cloudflare edge/zone binding, which
-// local `wrangler dev` (this test's own target under `deno task test:contract`) does not
-// replicate — so it can't independently confirm wrangler.jsonc's `global_fetch_strictly_public`
-// fix holds once deployed. It's the "at minimum, a real wrangler dev contract test against
+// local `vite preview` (this test's own target under `deno task test:contract`) does not
+// replicate — so it can't independently confirm cloudflare.config.ts's `global_fetch_strictly_public`
+// fix holds once deployed. It's the "at minimum, a real vite preview contract test against
 // flightdeck.iuma.dev" bar from the issue: proof the check mechanism isn't itself broken,
 // alongside the platform-level fix and the diagnostic safety net (both in http-check.ts).
 test("a manually-triggered HTTP check against the real flightdeck.iuma.dev succeeds", async ({ request }) => {
@@ -101,11 +101,11 @@ test("a manually-triggered HTTP check against an unreachable target reports down
 // T037 (specs/006-uptime-monitoring/tasks.md Phase 8) — the TCP path (`runTcpCheck()`, wired
 // through `runCheck()`) is exercised nowhere else: `cloudflare:sockets`' `connect()` only resolves
 // inside a real Workers runtime (research.md §2), never under plain `deno test`, so this has to be
-// a contract test against real `wrangler dev`, same as the HTTP pair above.
+// a contract test against real `vite preview`, same as the HTTP pair above.
 //
 // Reachable target: a genuine local TCP listener on an ephemeral port (`Deno.listen({ port: 0 })`),
 // same "real local listener the contract test controls" pattern the webhook-delivery test below
-// already establishes with `Deno.serve({ port: 0 })` — wrangler dev's real `connect()` can reach a
+// already establishes with `Deno.serve({ port: 0 })` — vite preview's real `connect()` can reach a
 // plain loopback listener, same as its real `fetch()` already proven to reach one. Unreachable
 // target: `127.0.0.1:1` — port 1 (tcpmux) is reserved and unbound in any CI/sandbox environment,
 // mirroring the HTTP unreachable-target test's identical choice of port just above.
@@ -230,7 +230,7 @@ test("updating a check to below the 60s minimum interval is rejected", async ({ 
 });
 
 // User Story 4 — webhook delivery, a request-capturing local endpoint the contract test controls
-// (tasks.md T031). wrangler dev's real fetch() can reach a plain localhost listener.
+// (tasks.md T031). vite preview's real fetch() can reach a plain localhost listener.
 test("an incident open fires exactly one webhook request, resolve fires exactly one more", async ({ request }) => {
   const received: Record<string, unknown>[] = [];
   const server = Deno.serve({ port: 0 }, async (req) => {

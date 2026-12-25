@@ -15,9 +15,10 @@
     "react-dom": "npm:react-dom@^19.3.1",
     "react-dom/client": "npm:react-dom@^19.3.1/client",
     "vite": "npm:vite@^8.4.4",
-    "@cloudflare/vite-plugin": "npm:@cloudflare/vite-plugin@^1.51.0",
+    "@cloudflare/vite-plugin": "npm:@cloudflare/vite-plugin@^2.2.3",
     "@vitejs/plugin-react": "npm:@vitejs/plugin-react@^6.3.1",
-    "wrangler": "npm:wrangler@^4.176.0",
+    "cf": "npm:cf@^1.4.0",
+    "cf/config": "npm:cf@^1.4.0/config",
     "@playwright/test": "npm:@playwright/test@^1.66.1",
     "@cloudflare/workers-types": "npm:@cloudflare/workers-types@^5.20261217.1",
     "@types/react": "npm:@types/react@^19.3.4",
@@ -26,16 +27,15 @@
   "tasks": {
     "dev": "deno run -A npm:vite",
     "build": "deno run -A npm:vite build",
-    "deploy:production": "deno run -A npm:wrangler deploy --env production",
-    "deploy:preview": "deno run -A npm:wrangler deploy --env preview --name flightdeck-preview",
+    "deploy:production": "deno run -A npm:cf deploy --prebuilt --mode production",
+    "deploy:preview": "deno run -A npm:vite build --mode preview && deno run -A npm:cf deploy --prebuilt --mode preview",
     "test": "deno test -A tests/unit/",
     "test:e2e": "deno run -A npm:playwright test",
     "test:contract": "deno run -A npm:playwright test --config=playwright.contract.config.ts",
     "test:e2e:install": "deno run -A npm:playwright install --with-deps chromium",
-    "db:migrations:apply:local": "deno run -A npm:wrangler d1 migrations apply flightdeck-production --local --env production",
-    "db:migrations:apply:remote": "wrangler d1 migrations apply flightdeck-production --remote --env production",
-    "db:migrations:apply:preview:local": "deno run -A npm:wrangler d1 migrations apply flightdeck-preview --local --env preview",
-    "db:migrations:apply:preview:remote": "wrangler d1 migrations apply flightdeck-preview --remote --env preview",
+    "db:migrations:apply:local": "cf d1 migrations apply 832ca74f-b6d9-4309-a815-311a61a70cb4 --dir worker/db/migrations --local",
+    "db:migrations:apply:remote": "cf d1 migrations apply c14cff3f-5025-46da-8d9a-5425ff6922f8 --dir worker/db/migrations",
+    "db:migrations:apply:preview:remote": "cf d1 migrations apply 832ca74f-b6d9-4309-a815-311a61a70cb4 --dir worker/db/migrations",
     "fmt": "deno fmt",
     "lint": "deno lint",
     "check:changelog": "deno run -A scripts/check-changelog-current.ts"
@@ -63,10 +63,11 @@
       "tests/",
       "scripts/",
       "vite.config.ts",
+      "cloudflare.config.ts",
       "README.md",
       "CLAUDE.md"
     ],
-    "exclude": ["app/.vite/"]
+    "exclude": [".cloudflare/"]
   },
   "lint": {
     "include": [
@@ -74,15 +75,14 @@
       "app/",
       "tests/",
       "scripts/",
-      "vite.config.ts"
+      "vite.config.ts",
+      "cloudflare.config.ts"
     ],
-    "exclude": ["app/.vite/"]
+    "exclude": [".cloudflare/"]
   },
   "exclude": [
-    ".wrangler/",
-    "dist/",
-    "node_modules/",
-    "app/.vite/"
+    ".cloudflare/",
+    "node_modules/"
   ],
   "allowScripts": ["npm:workerd"]
 }

@@ -15,7 +15,7 @@ const DECOMPRESSION_FORMATS: Record<string, CompressionFormat> = {
 };
 
 // Returns null once the stream exceeds maxBytes. With `drain`, the excess is still read (and
-// thrown away) — abandoning a half-read request body takes down `wrangler dev`'s proxy for every
+// thrown away) — abandoning a half-read request body takes down `vite preview`'s proxy for every
 // later request. Never drain a decompression stream: its output is effectively unbounded.
 async function collect(
   stream: ReadableStream<Uint8Array>,

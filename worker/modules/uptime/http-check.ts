@@ -16,7 +16,7 @@ const HTTP_TIMEOUT_MS = 10_000;
 // "connection timed out" 522, and a 90-second post-connection-ACK timeout for the other 522
 // cause. A 522 well under that floor is the platform's instant same-zone-loop rejection (a
 // Worker's fetch() to a target hostname resolving to its OWN zone, which has no real origin to
-// time out against) — wrangler.jsonc's `global_fetch_strictly_public` compatibility flag is the
+// time out against) — cloudflare.config.ts's `global_fetch_strictly_public` compatibility flag is the
 // documented fix for that specific case, but this check stays in place as a diagnostic safety
 // net: honest either way (never silently marks the check "up"), just clearer about WHICH kind of
 // down this is when the signature matches.
@@ -56,7 +56,7 @@ export async function runHttpCheck(target: string): Promise<CheckOutcome> {
 // AbortController/setTimeout shape, no SSRF handling beyond that — this codebase already accepts
 // arbitrary user-supplied check targets from an authenticated dashboard request and relies on the
 // Workers platform's `global_fetch_strictly_public` compat flag for that class of concern, see
-// wrangler.jsonc and issue #59) but with a much shorter timeout: this runs synchronously inside the
+// cloudflare.config.ts and issue #59) but with a much shorter timeout: this runs synchronously inside the
 // project-creation request, so it must never make that request hang. Returns true only on a real
 // 200 — per issue #72's own framing, anything else (error, timeout, redirect, 404, ...) means this
 // candidate isn't a real target worth seeding a check for. Never throws.

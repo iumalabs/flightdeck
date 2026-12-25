@@ -46,7 +46,7 @@ before/alongside the implementation, has Playwright coverage if it's a user-faci
   `deno.json`'s import map — npm as a package manager is not.
 - **One `deno.json`.** No separate `tsconfig.json`, `.eslintrc`, `.prettierrc`. If a tool wants to
   generate one of those, stop and surface it — don't let it happen silently.
-- **`wrangler.jsonc` must have `"workers_dev": false`.** Non-negotiable, from the first commit
+- **`cloudflare.config.ts` must have `workersDev: false`.** Non-negotiable, from the first commit
   onward. Never relax this for convenience or debugging.
 - **Two trust surfaces, never conflated.** The dashboard and `/api/internal/*` sit behind Cloudflare
   Access; ingest endpoints (once they exist, Module 2+) are public and authenticated by DSN key

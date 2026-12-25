@@ -103,14 +103,13 @@ only** — not "All traffic", which would also gate the public marketing site.
 | `PUBLIC_URL`                |         | Address used for links in Telegram alerts. Without it, messages carry no link.                         |
 | `TELEGRAM_BOT_TOKEN`        |   ✅    | Optional. Token of the bot that sends alerts; each project picks its chat in Settings → Integrations.  |
 
-Every secret is set via `wrangler versions secret put <NAME>` (no `--env` flag — see the comment in
-`wrangler.jsonc`), never as a plain `var`. Copy `.dev.vars.example` to `.dev.vars` (gitignored) for
-local `deno task dev`.
+Set a secret with `cf workers secrets update <NAME> --worker flightdeck`, never as a plain variable
+in `cloudflare.config.ts`. For local `deno task dev`, copy `.dev.vars.example` to `.dev.vars`
+(gitignored).
 
-**Known dev-mode quirk**: `deno task dev` (plain Vite, for HMR) doesn't apply SPA fallback on a hard
-reload of a nested path (e.g. reloading directly at `/docs` 404s). Navigate via in-app links during
-`deno task dev`, or use `deno task build && deno run -A npm:wrangler dev --env preview` (what the
-e2e suite runs) to test deep links locally.
+`cloudflare.config.ts` has two environments, selected with `--mode`: `production` and `preview`.
+Each is a separate Worker with its own data. `deno task dev` and the Playwright suites use the
+preview configuration with a local database.
 
 ## Local development
 
@@ -149,31 +148,31 @@ runs `fmt`/`lint`/`typecheck`/unit-test/build as PR gates. The production branch
    | Builds for non-production branches | **disabled** — see note below                                                 |
    | Protect with Cloudflare Access     | **leave disabled** — see [Authentication](#authentication)'s post-deploy step |
 
-   `workers_dev` stays `false` from the first commit onward (constitution Principle I — never relax
+   `workersDev` stays `false` from the first commit onward (constitution Principle I — never relax
    this).
 
 2. **Provision the two Queues** (Modules 3-4 — can't be scripted via Workers Builds config):
    ```sh
-   wrangler queues create flightdeck-production-trace-ingest
-   wrangler queues create flightdeck-production-trace-ingest-dlq
-   wrangler queues create flightdeck-production-log-ingest
-   wrangler queues create flightdeck-production-log-ingest-dlq
+   cf queues create --queue-name flightdeck-production-trace-ingest
+   cf queues create --queue-name flightdeck-production-trace-ingest-dlq
+   cf queues create --queue-name flightdeck-production-log-ingest
+   cf queues create --queue-name flightdeck-production-log-ingest-dlq
    ```
    Repeat with `-preview-` in place of `-production-` for the preview environment.
 
 3. **Provision the R2 bucket** (Module 4):
    ```sh
-   wrangler r2 bucket create flightdeck-production-logs
-   wrangler r2 bucket create flightdeck-preview-logs
+   cf r2 buckets create --name flightdeck-production-logs
+   cf r2 buckets create --name flightdeck-preview-logs
    ```
    Per-project export buckets are provisioned dynamically at runtime — nothing to create ahead of
    time for those.
 
 4. **Add a `CLOUDFLARE_API_TOKEN` repository secret** (Account → D1 Edit scope), via **Settings →
    Secrets and variables → Actions**. `.github/workflows/d1-migrations.yml` uses it to run
-   `wrangler d1 migrations apply --remote` against both databases on every push to `main` that
-   touches `worker/db/migrations/**` — Workers Builds never applies migrations on its own. Without
-   this secret, new migrations land in the SQL files but never reach the real databases.
+   `cf d1 migrations apply` against both databases on every push to `main` that touches
+   `worker/db/migrations/**` — Workers Builds never applies migrations on its own. Without this
+   secret, new migrations land in the SQL files but never reach the real databases.
 
 **Why "Builds for non-production branches" stays off:** work on this repo routinely spans many
 short-lived, throwaway branches at once. If enabled, every push to any of them would trigger a real

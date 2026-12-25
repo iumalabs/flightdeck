@@ -9,7 +9,7 @@ test.beforeAll(async () => {
 });
 
 // contracts/internal-api.md's POST /api/internal/v1/projects/{id}/source-maps, against a real
-// wrangler dev (research.md §7) — this is also T027's spike proof for @jridgewell/trace-mapping:
+// vite preview (research.md §7) — this is also T027's spike proof for @jridgewell/trace-mapping:
 // the upload here plus tests/unit/sourcemap-resolve.test.ts's resolution logic only differ by
 // which JS runtime the library executes in (Deno test vs. this suite's actual Workers/workerd
 // instance), and both pass.

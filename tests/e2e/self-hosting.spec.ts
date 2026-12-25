@@ -13,7 +13,7 @@ test("self-hosting page presents only the real Cloudflare deployment path", asyn
 
   // The one real, working path is still here.
   await expect(page.getByText("Cloudflare", { exact: true })).toBeVisible();
-  await expect(page.getByText("wrangler deploy", { exact: false })).toBeVisible();
+  await expect(page.getByText("deno task deploy:production", { exact: false })).toBeVisible();
 
   // Neither removed path's copy is present anywhere on the page.
   const bodyText = await page.locator("body").innerText();

@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import { mintTestSession } from "../e2e/support/session.ts";
 import { CONTRACT_TEST_ACTOR, ensureContractTestActor } from "./support/seed-actor.ts";
 
-// contracts/projects-internal-api.md, against a real wrangler dev (specs/008-multi-project-support
+// contracts/projects-internal-api.md, against a real vite preview (specs/008-multi-project-support
 // quickstart.md). POST /api/internal/v1/projects's own contract (name validation, working+isolated
 // DSN) plus, per route, that an explicit ?project= override actually reaches the resolved project
 // — i.e. that each pillar module genuinely wired resolveRequestedProject() in, not just that the

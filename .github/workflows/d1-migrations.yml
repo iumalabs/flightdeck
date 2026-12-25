@@ -25,8 +25,7 @@ concurrency:
 jobs:
   migrate:
     name: apply pending migrations
-    # Production-mutating (wrangler d1 migrations apply --remote against flightdeck-production/
-    # -preview) — deploy tier, not general. No pull_request trigger on this workflow (push to
+    # Production-mutating (cf d1 migrations apply against flightdeck-production/-preview) — deploy tier, not general. No pull_request trigger on this workflow (push to
     # main, path-filtered, plus workflow_dispatch), so the fork-safe conditional ci.yml uses isn't
     # needed here — see maksimyugai/github-runners's deploy/RUNBOOK.md.
     runs-on: ${{ vars.RUNNER_MODE == 'hosted' && 'ubuntu-latest' || fromJSON('["self-hosted", "deploy"]') }}
@@ -39,8 +38,7 @@ jobs:
         with:
           deno-version: v2.x
 
-      # The migration tasks run the wrangler installed here. `npm:wrangler` without a version is not
-      # in deno.lock, so Deno would resolve it again and fail on outdated cached registry data.
+      # The migration tasks run the cf installed here.
       - run: deno install
 
       - name: apply production migrations

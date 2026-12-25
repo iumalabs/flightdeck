@@ -6,5 +6,5 @@ export const E2E_SESSION_SECRET = "e2e-only-secret-never-deployed";
 
 // A fixed, test-only pepper for hashing sentry-cli-facing API tokens (specs/005-releases, T047) —
 // never a real credential, mirrors E2E_SESSION_SECRET's role above for the contract suite's
-// wrangler dev instance (playwright.contract.config.ts).
+// vite preview instance (playwright.contract.config.ts).
 export const E2E_API_TOKEN_PEPPER = "e2e-only-pepper-never-deployed";

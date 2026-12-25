@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { getDsnKey } from "./support/dsn-key.ts";
 import { layoutWaterfall } from "../../worker/modules/ingest/waterfall-layout.ts";
 
-// Contract tests against a real wrangler dev (research.md's testing rationale,
+// Contract tests against a real vite preview (research.md's testing rationale,
 // specs/003-distributed-tracing) — hand-crafted "transaction" envelope items matching
 // contracts/trace-ingest-api.md's grammar. Unlike Module 2's synchronous error-ingest tests, a
 // `200` here only confirms enqueue, not queryability (research.md §9) — this suite polls
@@ -41,7 +41,7 @@ function buildTransactionEnvelope(
 }
 
 // Bounded retries with a short backoff (research.md §9) — NOT an unbounded wait. The budget must
-// comfortably exceed the queue consumer's own `max_batch_timeout` (5s, wrangler.jsonc) since a
+// comfortably exceed the queue consumer's own `maxBatchTimeout` (5s, cloudflare.config.ts) since a
 // message may sit unflushed until that timeout fires if it doesn't first hit max_batch_size.
 async function pollForTransaction(
   request: import("@playwright/test").APIRequestContext,

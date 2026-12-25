@@ -137,8 +137,8 @@ test("selecting a trace updates the URL and survives reload", async ({ browser, 
   expect(ingest.status()).toBe(200);
 
   // Bounded wait for the queue consumer's async write (research.md §9, matching
-  // traces-list-and-waterfall.spec.ts) — comfortably past max_batch_timeout (5s,
-  // wrangler.jsonc), not an unbounded poll.
+  // traces-list-and-waterfall.spec.ts) — comfortably past maxBatchTimeout (5s,
+  // cloudflare.config.ts), not an unbounded poll.
   await new Promise((resolve) => setTimeout(resolve, 7000));
 
   const token = await mintTestSession({

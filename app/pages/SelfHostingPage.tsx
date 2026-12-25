@@ -8,7 +8,7 @@ const DEPLOYMENT: Deployment = {
   name: "Cloudflare",
   body:
     "Workers for ingest, D1 for metadata, R2 for payloads and Access for auth. No servers to patch.",
-  spec: "wrangler deploy · free tier friendly",
+  spec: "deno task deploy:production · free tier friendly",
 };
 
 interface Setting {
@@ -145,7 +145,8 @@ export function SelfHostingPage() {
       </h2>
       <p style={{ fontSize: 14, lineHeight: 1.6, color: "var(--fg2)", margin: "0 0 16px" }}>
         Storage needs no connection strings: the D1 database, R2 buckets and queues are bound to the
-        Worker in wrangler.jsonc. Variables go in the same file; secrets are set with wrangler.
+        Worker in cloudflare.config.ts. Variables go in the same file; secrets are set with the cf
+        command line tool.
       </p>
       <div style={{ border: "1px solid var(--line)", background: "var(--panel)" }}>
         {SETTINGS.map((e) => (

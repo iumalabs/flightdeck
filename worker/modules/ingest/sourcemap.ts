@@ -3,7 +3,7 @@ import type { StackFrame } from "./types.ts";
 
 // research.md §6 (specs/002-error-monitoring) — @jridgewell/trace-mapping's Workers-runtime
 // compatibility was confirmed by tasks.md's T027 spike (running this resolution end-to-end
-// against a real `wrangler dev` instance via the source-map upload contract test); no fallback
+// against a real `vite preview` instance via the source-map upload contract test); no fallback
 // hand-rolled VLQ decoder was needed.
 //
 // Resolution requires both an event `release` and a source map previously uploaded for that

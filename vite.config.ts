@@ -7,23 +7,17 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 // file itself in sync, per release-please-config.json's version-file).
 const APP_VERSION = Deno.readTextFileSync(new URL("./VERSION", import.meta.url)).trim();
 
+// The root has to be this directory: the Cloudflare plugin looks for cloudflare.config.ts there, and
+// without it silently builds the pages alone, with no Worker.
 export default defineConfig({
-  root: "app",
+  publicDir: "app/public",
   plugins: [react(), cloudflare()],
+  build: {
+    // The Cloudflare plugin registers module hooks to load its config, and Deno cannot load the CSS
+    // minifier's native addon while they are active. Costs about 1 kB after compression.
+    cssMinify: false,
+  },
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
-  },
-  build: {
-    outDir: "../dist/client",
-    emptyOutDir: true,
-  },
-  server: {
-    fs: {
-      // Vite's default fs.allow is derived from `root` ("app/"), which excludes the repo-root
-      // node_modules/ — Deno's npm-compat layer nests packages one level above `app/`. Without
-      // this, the self-hosted @fontsource font requests are silently blocked by Vite's dev server
-      // (see FlareTower's vite.config.ts for the same fix and how it was discovered).
-      allow: [".."],
-    },
   },
 });

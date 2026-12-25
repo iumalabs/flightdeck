@@ -27,7 +27,7 @@ const PAGE_SIZE = 50;
 // — a free-text user query MUST be quoted as a literal FTS5 string, not passed raw, or content
 // like "zzz-nonexistent-zzz" gets parsed as FTS5 operators (a hyphenated word is NOT-syntax) and
 // throws a SQLITE_ERROR instead of just finding no matches (confirmed live against a real
-// wrangler dev during implementation). Doubling any literal `"` escapes it inside the quoted
+// vite preview during implementation). Doubling any literal `"` escapes it inside the quoted
 // string, per FTS5's own quoting rule.
 export function toFts5MatchLiteral(q: string): string {
   return `"${q.replace(/"/g, '""')}"`;
