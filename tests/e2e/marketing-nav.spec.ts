@@ -37,6 +37,12 @@ test("renders a deep-linked marketing page directly, without going through Home 
   await expect(page.getByText("Quickstart").first()).toBeVisible();
 });
 
+test("the footer names the running version (issue #220)", async ({ page, request }) => {
+  const { version } = await (await request.get("/api/version")).json();
+  await page.goto("/");
+  await expect(page.getByText(`FlightDeck v${version}`)).toBeVisible();
+});
+
 // Regression test for issue #57: App.tsx used to render the app shell for EVERY pathname whenever
 // a session existed, so a signed-in user could never actually reach /docs, /changelog, /product or
 // /self-hosting — the app shell's Overview screen rendered instead while the URL bar still showed
