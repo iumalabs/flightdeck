@@ -1,44 +1,39 @@
-// On-demand percentile computation — research.md §7 (specs/003-distributed-tracing). D1/SQLite
-// has no confirmed PERCENTILE_CONT/window-function support, so p50/p95 are computed per
-// (project_id, name) group via ORDER BY/OFFSET, with the offset computed inline by D1 itself via
-// a scalar subquery — computeOffset() below mirrors that exact formula, kept as a pure function so
-// the arithmetic is unit-testable without a database.
+const WINDOW = "-24 hours";
 
-export function computeOffset(count: number, percentile: number): number {
-  if (count <= 0) return 0;
-  return Math.max(0, Math.trunc(count * percentile) - 1);
+export interface OperationSummary {
+  name: string;
+  op: string | null;
+  p50Ms: number;
+  p95Ms: number;
+  count: number;
+  latestTransactionId: string;
 }
 
-const PERCENTILE_WINDOW = "-24 hours";
-
-export function percentileSql(): string {
-  return `SELECT duration_ms FROM transactions
-    WHERE project_id = ?1 AND name = ?2 AND started_at > datetime('now', '${PERCENTILE_WINDOW}')
-    ORDER BY duration_ms ASC
-    LIMIT 1 OFFSET MAX(0,
-      (SELECT CAST(COUNT(*) * ?3 AS INTEGER) - 1 FROM transactions
-       WHERE project_id = ?1 AND name = ?2 AND started_at > datetime('now', '${PERCENTILE_WINDOW}')))`;
-}
-
-export async function fetchPercentile(
+// Operations of the last 24 hours, slowest p95 first (specs/003-distributed-tracing research.md §7).
+// The p-th percentile is the value at position floor(count * p) of the durations in ascending
+// order, or the first one. One query for all operations: D1 limits the queries of a request.
+export async function summarizeOperations(
   db: D1Database,
   projectId: string,
-  name: string,
-  percentile: number,
-): Promise<number | null> {
-  const row = await db.prepare(percentileSql()).bind(projectId, name, percentile).first<
-    { duration_ms: number }
-  >();
-  return row ? row.duration_ms : null;
-}
-
-export function operationsListSql(): string {
-  return `SELECT t.name, MAX(t.op) AS op, COUNT(*) AS count,
-      (SELECT id FROM transactions t2
-       WHERE t2.project_id = t.project_id AND t2.name = t.name
-         AND t2.started_at > datetime('now', '${PERCENTILE_WINDOW}')
-       ORDER BY t2.started_at DESC LIMIT 1) AS latest_id
-    FROM transactions t
-    WHERE t.project_id = ?1 AND t.started_at > datetime('now', '${PERCENTILE_WINDOW}')
-    GROUP BY t.name`;
+  limit: number | null = null,
+): Promise<OperationSummary[]> {
+  const { results } = await db
+    .prepare(
+      `WITH recent AS (
+         SELECT id, name, op, duration_ms,
+           COUNT(*) OVER (PARTITION BY name) AS total,
+           ROW_NUMBER() OVER (PARTITION BY name ORDER BY duration_ms) AS position,
+           ROW_NUMBER() OVER (PARTITION BY name ORDER BY started_at DESC) AS recency
+         FROM transactions
+         WHERE project_id = ?1 AND started_at > datetime('now', '${WINDOW}')
+       )
+       SELECT name, MAX(op) AS op, COUNT(*) AS count,
+         MAX(CASE WHEN position = MAX(1, CAST(total * 0.50 AS INTEGER)) THEN duration_ms END) AS p50Ms,
+         MAX(CASE WHEN position = MAX(1, CAST(total * 0.95 AS INTEGER)) THEN duration_ms END) AS p95Ms,
+         MAX(CASE WHEN recency = 1 THEN id END) AS latestTransactionId
+       FROM recent GROUP BY name ORDER BY p95Ms DESC, name LIMIT ?2`,
+    )
+    .bind(projectId, limit ?? -1)
+    .all<OperationSummary>();
+  return results;
 }

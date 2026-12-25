@@ -820,6 +820,19 @@ th[aria-sort] .fd-sort {
   align-items: start;
 }
 
+.fd-shell .fd-compact {
+  padding: 10px 16px;
+}
+
+.fd-compact .fd-num {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.fd-shell .fd-list-link.fd-user-row {
+  display: flex;
+}
+
 /* --- issues --- */
 
 .fd-shell .fd-issue {

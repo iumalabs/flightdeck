@@ -4,10 +4,10 @@ import { mintTestSession } from "../e2e/support/session.ts";
 
 // T039 (Phase 7 Convergence, specs/003-distributed-tracing/tasks.md) — SC-004 and User Story 2's
 // own Independent Test require verifying p50/p95 against a KNOWN duration distribution, not just
-// unit-testing the pure computeOffset() arithmetic (tests/unit/percentiles.test.ts). This ingests
+// unit-testing the query on SQLite (tests/unit/percentiles.test.ts). This ingests
 // 10 real transactions sharing one operation name via the actual envelope -> queue -> consumer ->
 // D1 path, then asserts GET /api/internal/v1/traces's p50Ms/p95Ms for that operation match the
-// hand-computed expected values, exercising percentileSql()/operationsListSql()/fetchPercentile()
+// hand-computed expected values, exercising summarizeOperations()
 // (worker/modules/ingest/percentiles.ts) against real seeded D1 data.
 
 // migration 0009: the demo project seeded by that migration is deterministically id 1.
@@ -96,7 +96,7 @@ async function pollForOperationCount(
 test("p50/p95 for a known duration distribution match hand-computed values", async ({ request }) => {
   const dsnKey = await getDsnKey();
   // Unique per test run so concurrently-running suites (or repeated local runs) never pollute this
-  // operation's own aggregate — operationsListSql()/percentileSql() group strictly by name.
+  // operation's own aggregate — summarizeOperations() groups strictly by name.
   const operationName = `GET /percentile-test-${crypto.randomUUID()}`;
 
   for (const durationMs of KNOWN_DURATIONS_MS) {
