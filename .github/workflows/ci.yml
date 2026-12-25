@@ -47,6 +47,10 @@ jobs:
       - name: build
         run: deno task build
 
+      # Publishes nothing and needs no credentials. Catches a build that wrangler cannot deploy.
+      - name: deploy dry run
+        run: deno task --eval "wrangler deploy --env production --dry-run"
+
       - name: changelog currency check
         # Never fails the build (issue #104) — see scripts/check-changelog-current.ts's own header
         # comment for why this is a warning annotation, not a gate.
