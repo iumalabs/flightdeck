@@ -4,6 +4,7 @@ import type { SessionIdentity } from "../../auth/session.ts";
 import { isNumericProjectId } from "../ingest/dsn-auth.ts";
 import { seedDefaultUptimeChecks } from "./default-checks.ts";
 import { deleteProject } from "./delete.ts";
+import { revokePreviousDsnKey, rotateDsnKey } from "./dsn.ts";
 import type { DeleteProjectEnv } from "./delete.ts";
 
 export const projectsRoutes = new Hono<
@@ -146,6 +147,22 @@ projectsRoutes.delete("/:id", async (c) => {
   if (result === "not-found") return c.text("Not Found", 404);
   if (result === "export-not-revoked") return c.text("Failed to revoke export access", 502);
   return c.body(null, 204);
+});
+
+// issue #192
+projectsRoutes.post("/:id/dsn/rotate", async (c) => {
+  const projectId = c.req.param("id");
+  if (!isNumericProjectId(projectId)) return c.text("Not Found", 404);
+  const key = await rotateDsnKey(c.env.DB, projectId, c.get("identity").sub);
+  if (!key) return c.text("Conflict", 409);
+  return c.json({ dsn: `https://${key}@${new URL(c.req.url).host}/${projectId}` });
+});
+
+projectsRoutes.delete("/:id/dsn/previous", async (c) => {
+  const projectId = c.req.param("id");
+  if (!isNumericProjectId(projectId)) return c.text("Not Found", 404);
+  const revoked = await revokePreviousDsnKey(c.env.DB, projectId, c.get("identity").sub);
+  return revoked ? c.body(null, 204) : c.text("Not Found", 404);
 });
 
 // Generous enough for a real source map (can run to low single-digit MB), bounded per

@@ -52,7 +52,10 @@ export async function resolveProjectByDsnKey(
     // every downstream use of `project.id` here (Durable Object idFromName, which throws on a
     // non-string, Queue message bodies, audit-adjacent JSON) expects the opaque string this always
     // returned.
-    .prepare(`SELECT CAST(id AS TEXT) AS id FROM projects WHERE id = ?1 AND dsn_public_key = ?2`)
+    .prepare(
+      `SELECT CAST(id AS TEXT) AS id FROM projects
+       WHERE id = ?1 AND (dsn_public_key = ?2 OR dsn_previous_public_key = ?2)`,
+    )
     .bind(projectId, sentryKey)
     .first<ResolvedProject>();
   return row ?? null;

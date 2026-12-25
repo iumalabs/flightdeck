@@ -25,6 +25,7 @@ interface ProjectRow {
   id: string;
   name: string;
   dsn_public_key: string;
+  dsn_rotating: number;
 }
 
 // The DSN's public key is, per its name, public — meant to be embedded directly in client-side
@@ -38,7 +39,9 @@ identityRoutes.get("/projects", async (c) => {
     // `===` against a value read out of sessionStorage (always a string), so a raw JSON number
     // here would silently break selection.
     .prepare(
-      `SELECT CAST(id AS TEXT) AS id, name, dsn_public_key FROM projects ORDER BY created_at ASC`,
+      `SELECT CAST(id AS TEXT) AS id, name, dsn_public_key,
+         dsn_previous_public_key IS NOT NULL AS dsn_rotating
+       FROM projects ORDER BY created_at ASC`,
     )
     .all<ProjectRow>();
   const host = new URL(c.req.url).host;
@@ -47,6 +50,8 @@ identityRoutes.get("/projects", async (c) => {
       id: row.id,
       name: row.name,
       dsn: `https://${row.dsn_public_key}@${host}/${row.id}`,
+      // The key before this one still works and is waiting to be revoked.
+      dsnRotating: row.dsn_rotating === 1,
     })),
   });
 });

@@ -3,6 +3,7 @@ import type { Session } from "../lib/use-session.ts";
 import { formatAbsolute } from "../lib/format.ts";
 import { useAction } from "../lib/use-action.ts";
 import { useApi } from "../lib/use-api.ts";
+import { DsnKey } from "./DsnKey.tsx";
 import {
   ActionNotice,
   Button,
@@ -19,15 +20,19 @@ interface Project {
   id: string;
   name: string;
   dsn: string;
+  dsnRotating?: boolean;
 }
 
 export interface SettingsScreenProps {
   session: Session;
   project: Project | null;
+  onProjectChanged: () => void;
   onProjectCreated: (project: Project) => void;
 }
 
-export function SettingsScreen({ session, project, onProjectCreated }: SettingsScreenProps) {
+export function SettingsScreen(
+  { session, project, onProjectChanged, onProjectCreated }: SettingsScreenProps,
+) {
   const isAdmin = session.role === "admin";
   return (
     <div>
@@ -52,6 +57,7 @@ export function SettingsScreen({ session, project, onProjectCreated }: SettingsS
             <h2 className="fd-h1" style={{ fontSize: 22 }}>{project.name}</h2>
             <p className="fd-sub">Settings below apply to this project only.</p>
           </header>
+          <DsnKey project={project} onChanged={onProjectChanged} />
           <SourceMaps projectId={project.id} />
           <GitHub projectId={project.id} />
           <ApiToken projectId={project.id} />
