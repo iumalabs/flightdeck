@@ -542,6 +542,14 @@
   padding: 14px 20px;
 }
 
+.fd-member {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
 .fd-shell .fd-list-link {
   display: block;
   padding: 14px 20px;

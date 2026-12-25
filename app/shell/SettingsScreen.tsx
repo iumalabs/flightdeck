@@ -13,6 +13,7 @@ import {
   PageHeader,
   Section,
 } from "../ui/ui.tsx";
+import { Members } from "./Members.tsx";
 
 interface Project {
   id: string;
@@ -27,6 +28,7 @@ export interface SettingsScreenProps {
 }
 
 export function SettingsScreen({ session, project, onProjectCreated }: SettingsScreenProps) {
+  const isAdmin = session.role === "admin";
   return (
     <div>
       <PageHeader title="Settings" />
@@ -37,8 +39,13 @@ export function SettingsScreen({ session, project, onProjectCreated }: SettingsS
           />
         </div>
       </Section>
-      <CreateProject onCreated={onProjectCreated} />
-      {project && (
+      {isAdmin ? <Members ownSub={session.sub} /> : (
+        <p className="fd-muted">
+          Project settings are managed by admins. An admin can change your role on this page.
+        </p>
+      )}
+      {isAdmin && <CreateProject onCreated={onProjectCreated} />}
+      {isAdmin && project && (
         // Secrets and results shown for one project must not stay on screen for the next.
         <div key={project.id}>
           <header style={{ margin: "48px 0 24px" }}>
