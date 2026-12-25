@@ -28,7 +28,7 @@ export function ReleasesScreen({ projectId }: { projectId: string | null }) {
         <Empty
           title="No releases yet"
           body="Create a release with sentry-cli, or turn on session tracking in your SDK, to compare versions by adoption and crash-free rate."
-          action={<Link href={pathFor("settings")}>Get a sentry-cli token</Link>}
+          action={<Link href={pathFor("settings", "integrations")}>Get a sentry-cli token</Link>}
         />
       );
     }

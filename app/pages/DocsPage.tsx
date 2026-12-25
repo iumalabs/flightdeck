@@ -51,7 +51,7 @@ GET  /api/version   → 200 {"version":"x.y.z","environment":"production"}`,
     body:
       "Upload artifacts in CI, keyed by release, using the real, unmodified sentry-cli — no separate FlightDeck-specific CLI to install. Generate a sentry-cli API token from the project's Settings screen, then export it and point sentry-cli's own environment variables at FlightDeck.",
     code: `export SENTRY_URL=https://flightdeck.iuma.dev
-export SENTRY_AUTH_TOKEN=<token from Settings → sentry-cli API token>
+export SENTRY_AUTH_TOKEN=<token from Settings → Integrations → sentry-cli tokens>
 export SENTRY_ORG=acme        # any value — accepted, not validated
 export SENTRY_PROJECT=1       # your project id
 
