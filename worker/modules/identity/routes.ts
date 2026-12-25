@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { sessionAuth } from "../../auth/session.ts";
 import type { SessionIdentity } from "../../auth/session.ts";
+import { findRole } from "./users.ts";
 
 interface Env {
   DB: D1Database;
@@ -13,9 +14,11 @@ export const identityRoutes = new Hono<
 
 identityRoutes.use("*", sessionAuth);
 
-identityRoutes.get("/me", (c) => {
+identityRoutes.get("/me", async (c) => {
   const identity = c.get("identity");
-  return c.json({ sub: identity.sub, email: identity.email, role: identity.role });
+  // The current role, which may have changed since the session was issued.
+  const role = await findRole(c.env.DB, identity.sub) ?? "member";
+  return c.json({ sub: identity.sub, email: identity.email, role });
 });
 
 interface ProjectRow {

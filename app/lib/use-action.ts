@@ -38,9 +38,12 @@ export function useAction() {
         body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
       });
       if (!res.ok) {
-        const text = typeof failure === "string"
+        const reply = (await res.text()).trim();
+        const text = res.status === 403 && reply === "Admin role required"
+          ? "Only an admin can do this."
+          : typeof failure === "string"
           ? failure
-          : failure(res.status, (await res.text()).trim());
+          : failure(res.status, reply);
         setNotice({ tone: "danger", text });
         return null;
       }

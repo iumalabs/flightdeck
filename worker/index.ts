@@ -1,6 +1,9 @@
 import { Hono } from "hono";
 import { loginRoute } from "./auth/login-route.ts";
+import { sessionAuth } from "./auth/session.ts";
+import { requireAdmin, requireAdminToChange } from "./auth/require-admin.ts";
 import { identityRoutes } from "./modules/identity/routes.ts";
+import { membersRoutes } from "./modules/identity/members.ts";
 import { ingestRoutes } from "./modules/ingest/routes.ts";
 import { ingestCors } from "./modules/ingest/cors.ts";
 import { issuesRoutes } from "./modules/issues/routes.ts";
@@ -90,6 +93,12 @@ app.route("/", loginRoute);
 // extend to the two protocol-mandated surfaces below: the ingest envelope path is dictated by the
 // Sentry protocol itself (constitution Principle IV), and /api/0/ is sentry-cli's own real,
 // hardcoded path — neither is FlightDeck's to renumber.
+//
+// issue #191 — a project's configuration and credentials are changed by admins only. Members read
+// everything, triage issues and manage uptime checks.
+app.use("/api/internal/v1/projects/*", sessionAuth, requireAdminToChange);
+app.use("/api/internal/v1/members/*", sessionAuth, requireAdmin);
+app.route("/api/internal/v1/members", membersRoutes);
 app.route("/api/internal/v1", identityRoutes);
 app.route("/api/internal/v1/issues", issuesRoutes);
 app.route("/api/internal/v1/projects", projectsRoutes);

@@ -17,7 +17,26 @@ export function ensureContractTestActor(): Promise<void> {
   return seeded;
 }
 
-async function seedActor(): Promise<void> {
+function seedActor(): Promise<void> {
+  // An admin: most specs change project settings.
+  return execute(
+    `INSERT INTO users (sub, email, idp, role) VALUES ('${CONTRACT_TEST_ACTOR.sub}', ` +
+      `'${CONTRACT_TEST_ACTOR.email}', '${CONTRACT_TEST_ACTOR.idp}', 'admin') ` +
+      `ON CONFLICT(sub) DO UPDATE SET role = 'admin'`,
+  );
+}
+
+/** A new user with the member role. */
+export async function seedMember(): Promise<{ sub: string; email: string }> {
+  const sub = `member-${crypto.randomUUID()}`;
+  const member = { sub, email: `${sub.slice(0, 15)}@test.dev` };
+  await execute(
+    `INSERT INTO users (sub, email, idp, role) VALUES ('${sub}', '${member.email}', 'test', 'member')`,
+  );
+  return member;
+}
+
+async function execute(sql: string): Promise<void> {
   const command = new Deno.Command(Deno.execPath(), {
     args: [
       "run",
@@ -30,14 +49,13 @@ async function seedActor(): Promise<void> {
       "--env",
       "preview",
       "--command",
-      `INSERT OR IGNORE INTO users (sub, email, idp) VALUES ('${CONTRACT_TEST_ACTOR.sub}', ` +
-      `'${CONTRACT_TEST_ACTOR.email}', '${CONTRACT_TEST_ACTOR.idp}')`,
+      sql,
     ],
     stdout: "piped",
     stderr: "piped",
   });
   const { success, stderr } = await command.output();
   if (!success) {
-    throw new Error(`wrangler d1 execute (seed actor) failed: ${new TextDecoder().decode(stderr)}`);
+    throw new Error(`wrangler d1 execute (seed user) failed: ${new TextDecoder().decode(stderr)}`);
   }
 }

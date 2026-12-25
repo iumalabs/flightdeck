@@ -204,8 +204,8 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
                 selectProject(next.id);
               }}
             />
-            <TelegramSettings project={project} />
-            {project && (
+            {session.role === "admin" && <TelegramSettings project={project} />}
+            {session.role === "admin" && project && (
               <DeleteProject
                 project={project}
                 onDeleted={(id) => {
