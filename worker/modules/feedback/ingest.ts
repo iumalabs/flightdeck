@@ -1,3 +1,5 @@
+import { scrubText } from "../ingest/scrub.ts";
+
 // Shared write path for both feedback ingest surfaces (specs/007-user-feedback) — the widget's
 // envelope item and the crash-report dialog's form POST converge here, so the
 // associated_event_id -> issue_id resolution (research.md §3) is written once, not duplicated.
@@ -61,10 +63,10 @@ export async function insertWidgetFeedback(
     .bind(
       crypto.randomUUID(),
       projectId,
-      input.message,
+      scrubText(input.message),
       input.name,
       input.contactEmail,
-      input.url,
+      input.url && scrubText(input.url),
       input.associatedEventId,
       issueId,
       input.sdkEventId,
@@ -98,7 +100,7 @@ export async function upsertDialogFeedback(
     .bind(
       crypto.randomUUID(),
       projectId,
-      input.message,
+      scrubText(input.message),
       input.name,
       input.contactEmail,
       input.associatedEventId,
