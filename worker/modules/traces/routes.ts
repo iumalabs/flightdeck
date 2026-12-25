@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { sessionAuth } from "../../auth/session.ts";
 import type { SessionIdentity } from "../../auth/session.ts";
-import { fetchPercentile, operationsListSql } from "../ingest/percentiles.ts";
+import { summarizeOperations } from "../ingest/percentiles.ts";
 import { extractMatchingLines } from "../logs/extract.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
 
@@ -16,13 +16,6 @@ export const tracesRoutes = new Hono<
 
 tracesRoutes.use("*", sessionAuth);
 
-interface OperationRow {
-  name: string;
-  op: string | null;
-  count: number;
-  latest_id: string;
-}
-
 // contracts/traces-internal-api.md's GET /api/internal/traces — grouped by operation name, with
 // on-demand p50/p95 (research.md §7) over the trailing 24h window; an operation with zero
 // transactions in that window is simply absent, not shown with zeroed figures.
@@ -32,28 +25,12 @@ tracesRoutes.get("/", async (c) => {
   const project = await resolveRequestedProject(c.env.DB, c.req.query("project") ?? null);
   if (!project) return c.json({ operations: [] });
 
-  const { results } = await c.env.DB
-    .prepare(operationsListSql())
-    .bind(project.id)
-    .all<OperationRow>();
-
-  const operations = await Promise.all(
-    (results ?? []).map(async (row) => {
-      const [p50Ms, p95Ms] = await Promise.all([
-        fetchPercentile(c.env.DB, project.id, row.name, 0.50),
-        fetchPercentile(c.env.DB, project.id, row.name, 0.95),
-      ]);
-      return {
-        name: row.name,
-        op: row.op,
-        p50Ms: p50Ms ?? 0,
-        p95Ms: p95Ms ?? 0,
-        count: row.count,
-        latestTransactionId: row.latest_id,
-      };
-    }),
+  const limit = Number(c.req.query("limit"));
+  const operations = await summarizeOperations(
+    c.env.DB,
+    project.id,
+    Number.isInteger(limit) && limit > 0 ? limit : null,
   );
-
   return c.json({ operations });
 });
 

@@ -3,8 +3,8 @@ import type { Session } from "../lib/use-session.ts";
 import { useApi, withProject } from "../lib/use-api.ts";
 import type { ApiState } from "../lib/use-api.ts";
 import { Link } from "../lib/navigation.tsx";
-import { formatCount, plural } from "../lib/format.ts";
-import { Badge, Empty, LoadError, Loading, PageHeader, Section } from "../ui/ui.tsx";
+import { formatCount, formatDuration, formatPercent, plural } from "../lib/format.ts";
+import { Badge, Empty, LoadError, Loading, PageHeader, Section, TimeAgo } from "../ui/ui.tsx";
 import { Trend } from "../ui/Trend.tsx";
 import type { TrendPoint } from "../ui/Trend.tsx";
 import { IssueList } from "./IssueRow.tsx";
@@ -20,6 +20,21 @@ interface Check {
 interface Release {
   id: string;
   version: string;
+  crashFreeSessionRate: number | null;
+}
+
+interface Operation {
+  name: string;
+  p95Ms: number;
+  latestTransactionId: string;
+}
+
+interface Feedback {
+  id: string;
+  message: string;
+  name: string | null;
+  contactEmail: string | null;
+  receivedAt: string;
 }
 
 interface IssueSummary {
@@ -60,7 +75,10 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
   const recentRequest = useApi<{ issues: Issue[] }>(withProject("/issues?limit=5", projectId));
   const checksRequest = useApi<{ checks: Check[] }>(withProject("/checks", projectId));
   const releasesRequest = useApi<{ releases: Release[] }>(withProject("/releases", projectId));
-  const feedbackRequest = useApi<{ feedback: unknown[] }>(withProject("/feedback", projectId));
+  const feedbackRequest = useApi<{ feedback: Feedback[] }>(withProject("/feedback", projectId));
+  const tracesRequest = useApi<{ operations: Operation[] }>(
+    withProject("/traces?limit=5", projectId),
+  );
 
   const header = (
     <PageHeader
@@ -124,6 +142,10 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
       : []),
   ];
 
+  const crashFree = releasesRequest.data?.releases[0]?.crashFreeSessionRate ?? null;
+  const operations = tracesRequest.data?.operations ?? [];
+  const messages = (feedbackRequest.data?.feedback ?? []).slice(0, 3);
+
   const allClear = checksRequest.data !== null;
 
   return (
@@ -167,6 +189,7 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
           href={pathFor("releases")}
           label="Latest release"
           value={valueOf(releasesRequest, ({ releases }) => releases[0]?.version ?? "None")}
+          note={crashFree !== null && `${formatPercent(crashFree)} crash-free sessions`}
         />
         <Tile
           href={pathFor("feedback")}
@@ -175,85 +198,133 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
         />
       </div>
 
-      {total === 0
-        ? (
-          <Empty
-            title="No errors received yet"
-            body="Add the SDK to your app and send a test error. It shows up here within seconds."
-            action={<Link href={pathFor("setup")}>Install an SDK</Link>}
-          />
-        )
-        : (
-          <>
-            <Section title="Error events per day">
-              <div className="fd-card fd-card-pad">
-                <Trend points={trend} height={120} detailed />
-              </div>
-            </Section>
-            <div className="fd-columns">
-              <Section title="Recent unresolved issues">
-                {recentRequest.data
-                  ? unresolved > 0
+      <div className="fd-columns">
+        <div>
+          {total === 0
+            ? (
+              <Empty
+                title="No errors received yet"
+                body="Add the SDK to your app and send a test error. It shows up here within seconds."
+                action={<Link href={pathFor("setup")}>Install an SDK</Link>}
+              />
+            )
+            : (
+              <>
+                <Section title="Error events per day">
+                  <div className="fd-card fd-card-pad">
+                    <Trend points={trend} height={120} detailed />
+                  </div>
+                </Section>
+                <Section title="Recent unresolved issues">
+                  {recentRequest.data
+                    ? unresolved > 0
+                      ? (
+                        <>
+                          <IssueList issues={recentRequest.data.issues} />
+                          <p>
+                            <Link href={pathFor("issues")}>See every issue</Link>
+                          </p>
+                        </>
+                      )
+                      : <p className="fd-muted">There are no unresolved issues.</p>
+                    : recentRequest.error
                     ? (
-                      <>
-                        <IssueList issues={recentRequest.data.issues} />
-                        <p>
-                          <Link href={pathFor("issues")}>See every issue</Link>
-                        </p>
-                      </>
+                      <LoadError
+                        what="issues"
+                        error={recentRequest.error}
+                        onRetry={recentRequest.reload}
+                      />
                     )
-                    : <p className="fd-muted">There are no unresolved issues.</p>
-                  : recentRequest.error
-                  ? (
-                    <LoadError
-                      what="issues"
-                      error={recentRequest.error}
-                      onRetry={recentRequest.reload}
-                    />
-                  )
-                  : <Loading />}
-              </Section>
-              <Section title="Uptime status">
-                {checks.length > 0
-                  ? (
-                    <div className="fd-card">
-                      {[...down, ...checks.filter((check) => check.status !== "down")].slice(0, 8)
-                        .map((check) => (
-                          <div
-                            key={check.id}
-                            className="fd-row fd-user-row"
-                            style={{ padding: "12px 16px" }}
-                          >
-                            <Link href={pathFor("uptime", check.id)} className="fd-truncate">
-                              {check.name}
-                            </Link>
-                            <Badge
-                              dot
-                              tone={check.status === "down"
-                                ? "danger"
-                                : check.status === "up"
-                                ? "success"
-                                : "neutral"}
-                            >
-                              {check.status}
-                            </Badge>
-                          </div>
-                        ))}
-                    </div>
-                  )
-                  : (
-                    <p className="fd-muted" style={{ marginTop: 0 }}>
-                      {checksRequest.error
-                        ? "Couldn't load uptime checks."
-                        : checksRequest.loading
-                        ? "Loading…"
-                        : <Link href={pathFor("uptime")}>Add an uptime check</Link>}
-                    </p>
-                  )}
-              </Section>
-            </div>
-          </>
-        )}
+                    : <Loading />}
+                </Section>
+              </>
+            )}
+        </div>
+        <div>
+          <Section title="Uptime status">
+            {checks.length > 0
+              ? (
+                <div className="fd-card">
+                  {[...down, ...checks.filter((check) => check.status !== "down")].slice(0, 8)
+                    .map((check) => (
+                      <div
+                        key={check.id}
+                        className="fd-row fd-user-row"
+                        style={{ padding: "12px 16px" }}
+                      >
+                        <Link href={pathFor("uptime", check.id)} className="fd-truncate">
+                          {check.name}
+                        </Link>
+                        <Badge
+                          dot
+                          tone={check.status === "down"
+                            ? "danger"
+                            : check.status === "up"
+                            ? "success"
+                            : "neutral"}
+                        >
+                          {check.status}
+                        </Badge>
+                      </div>
+                    ))}
+                </div>
+              )
+              : (
+                <p className="fd-muted" style={{ marginTop: 0 }}>
+                  {checksRequest.error
+                    ? "Couldn't load uptime checks."
+                    : checksRequest.loading
+                    ? "Loading…"
+                    : <Link href={pathFor("uptime")}>Add an uptime check</Link>}
+                </p>
+              )}
+          </Section>
+          {/* Left out when a project does not send this data. */}
+          {operations.length > 0 && (
+            <Section title="Slowest operations">
+              <ul className="fd-card fd-list">
+                {operations.map((operation) => (
+                  <li key={operation.name} className="fd-row">
+                    <Link
+                      href={pathFor("traces", operation.latestTransactionId)}
+                      className="fd-list-link fd-user-row fd-compact"
+                    >
+                      <span className="fd-truncate" title={operation.name}>{operation.name}</span>
+                      <span className="fd-num">{formatDuration(operation.p95Ms)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <p className="fd-muted">
+                95 of 100 calls in the last 24 hours were faster.{" "}
+                <Link href={pathFor("traces")}>See all traces</Link>
+              </p>
+            </Section>
+          )}
+          {messages.length > 0 && (
+            <Section title="Latest feedback">
+              <ul className="fd-card fd-list">
+                {messages.map((message) => (
+                  <li key={message.id} className="fd-row">
+                    <Link
+                      href={pathFor("feedback", message.id)}
+                      className="fd-list-link fd-compact"
+                    >
+                      <div className="fd-truncate">{message.message}</div>
+                      <div className="fd-issue-meta">
+                        <span className="fd-truncate">
+                          {message.name ?? message.contactEmail ?? "Anonymous"}
+                        </span>
+                        <TimeAgo value={message.receivedAt} />
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
