@@ -1,30 +1,61 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApi, withProject } from "../lib/use-api.ts";
+import { useAction } from "../lib/use-action.ts";
 import { useStoredState } from "../lib/use-stored-state.ts";
 import { Link } from "../lib/navigation.tsx";
-import { plural } from "../lib/format.ts";
-import { Button, Empty, LoadError, Loading, PageHeader, Segmented } from "../ui/ui.tsx";
+import { formatCount, plural } from "../lib/format.ts";
+import {
+  ActionNotice,
+  Button,
+  Empty,
+  LoadError,
+  Loading,
+  PageHeader,
+  Segmented,
+} from "../ui/ui.tsx";
 import { IssueList } from "./IssueRow.tsx";
 import type { Issue } from "./IssueRow.tsx";
 import { pathFor } from "./paths.ts";
 
-type StatusFilter = "unresolved" | "resolved" | "all";
+type Status = "unresolved" | "resolved" | "ignored";
+type StatusFilter = Status | "all";
 type SortOrder = "recent" | "events" | "new";
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "unresolved", label: "Unresolved" },
   { value: "resolved", label: "Resolved" },
+  { value: "ignored", label: "Ignored" },
   { value: "all", label: "All" },
 ];
 
-const SORTERS: Record<SortOrder, (a: Issue, b: Issue) => number> = {
-  recent: (a, b) => b.lastSeen.localeCompare(a.lastSeen),
-  events: (a, b) => b.eventCount - a.eventCount,
-  new: (a, b) => b.firstSeen.localeCompare(a.firstSeen),
-};
-
 const ALL_ENVIRONMENTS = "";
 const PAGE_SIZE = 50;
+// The most the API returns in one list, and changes in one request.
+const MAX_LISTED = 500;
+const MAX_SELECTED = 100;
+const REFRESH_MS = 60_000;
+const SEARCH_DELAY_MS = 300;
+
+const STATUS_ACTIONS: { status: Status; label: string; done: string }[] = [
+  { status: "resolved", label: "Resolve", done: "resolved" },
+  { status: "ignored", label: "Ignore", done: "ignored" },
+  { status: "unresolved", label: "Reopen", done: "reopened" },
+];
+
+interface IssuePage {
+  issues: Issue[];
+  total: number;
+  environments: string[];
+}
+
+function useDelayed(value: string, ms: number): string {
+  const [delayed, setDelayed] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDelayed(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return delayed;
+}
 
 export function IssuesScreen({ projectId }: { projectId: string | null }) {
   // Filters are kept for the tab's lifetime so that opening an issue and coming back does not
@@ -35,50 +66,118 @@ export function IssuesScreen({ projectId }: { projectId: string | null }) {
   );
   const [sort, setSort] = useStoredState<SortOrder>("flightdeck.issues.sort", "recent");
   const [search, setSearch] = useStoredState<string>("flightdeck.issues.search", "");
-  const [environment, setEnvironment] = useState(ALL_ENVIRONMENTS);
+  // Another project has other environments, so the choice only holds for the one it was made in.
+  const [environmentChoice, setEnvironmentChoice] = useState({ projectId, name: ALL_ENVIRONMENTS });
+  const environment = environmentChoice.projectId === projectId
+    ? environmentChoice.name
+    : ALL_ENVIRONMENTS;
+  const setEnvironment = (name: string) => setEnvironmentChoice({ projectId, name });
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
+  const { busy, notice, setNotice, run } = useAction();
 
-  // The API knows "unresolved" and "all"; "resolved" is narrowed here.
-  const request = useApi<{ issues: Issue[] }>(
-    withProject(status === "unresolved" ? "/issues" : "/issues?status=all", projectId),
-  );
+  const query = useDelayed(search.trim(), SEARCH_DELAY_MS);
+  const params = new URLSearchParams({ status, sort, limit: String(limit) });
+  if (query) params.set("q", query);
+  if (environment) params.set("environment", environment);
+  const request = useApi<IssuePage>(withProject(`/issues?${params}`, projectId), {
+    refreshMs: REFRESH_MS,
+    keepWithin: `${projectId} ${status}`,
+  });
   const issues = request.data?.issues ?? [];
+  const total = request.data?.total ?? 0;
+  const environments = [
+    ...new Set([...(request.data?.environments ?? []), ...(environment ? [environment] : [])]),
+  ].sort();
 
-  const environments = [...new Set(issues.map((issue) => issue.environment))]
-    .filter((env): env is string => env !== null).sort();
-  // A choice that the current project or status does not offer must not silently hide everything.
-  const activeEnvironment = environments.includes(environment) ? environment : ALL_ENVIRONMENTS;
-  const query = search.trim().toLowerCase();
+  // Only what is on screen can be changed: a selected issue that a filter hides is not included.
+  const selected = issues.filter((issue) => selection.has(issue.id)).slice(0, MAX_SELECTED);
+  const selectable = issues.slice(0, MAX_SELECTED);
+  const allSelected = selected.length > 0 && selected.length === selectable.length;
 
-  const visible = issues
-    .filter((issue) => status !== "resolved" || issue.status === "resolved")
-    .filter((issue) => !activeEnvironment || issue.environment === activeEnvironment)
-    .filter((issue) =>
-      !query || issue.title.toLowerCase().includes(query) ||
-      (issue.culprit ?? "").toLowerCase().includes(query)
-    )
-    .sort(SORTERS[sort] ?? SORTERS.recent);
+  const toggle = (id: string) => {
+    setNotice(null);
+    const next = new Set(selected.map((issue) => issue.id));
+    if (!next.delete(id)) next.add(id);
+    setSelection(next);
+  };
+  const changeStatus = async ({ status, done }: typeof STATUS_ACTIONS[number]) => {
+    const res = await run(
+      {
+        method: "POST",
+        path: withProject("/issues/status", projectId),
+        body: { ids: selected.map((issue) => issue.id), status },
+      },
+      {
+        success: `${plural(selected.length, "issue")} ${done}.`,
+        failure: "Couldn't update these issues. Try again.",
+      },
+    );
+    if (!res) return;
+    setSelection(new Set());
+    request.reload();
+  };
 
   const renderList = () => {
     if (request.loading) return <Loading rows={6} />;
     if (request.error) {
       return <LoadError what="issues" error={request.error} onRetry={request.reload} />;
     }
-    if (visible.length > 0) {
+    if (issues.length > 0) {
       return (
         <>
-          <IssueList issues={visible.slice(0, limit)} />
-          {visible.length > limit && (
+          <div className="fd-bulk">
+            <label className="fd-check">
+              <input
+                type="checkbox"
+                ref={(box) => {
+                  if (box) box.indeterminate = selected.length > 0 && !allSelected;
+                }}
+                checked={allSelected}
+                onChange={() => {
+                  setNotice(null);
+                  setSelection(new Set(allSelected ? [] : selectable.map((issue) => issue.id)));
+                }}
+              />
+              <span>
+                {selected.length > 0 ? `${formatCount(selected.length)} selected` : "Select all"}
+              </span>
+            </label>
+            {selected.length > 0 && STATUS_ACTIONS
+              .filter((action) => selected.some((issue) => issue.status !== action.status))
+              .map((action) => (
+                <Button
+                  key={action.status}
+                  disabled={busy}
+                  onClick={() => changeStatus(action)}
+                >
+                  {action.label}
+                </Button>
+              ))}
+          </div>
+          <IssueList
+            issues={issues}
+            selection={{ selected: new Set(selected.map((issue) => issue.id)), onToggle: toggle }}
+          />
+          {total > issues.length && (
             <div style={{ marginTop: 16, textAlign: "center" }}>
-              <Button onClick={() => setLimit(limit + PAGE_SIZE)}>
-                Show more ({visible.length - limit} left)
-              </Button>
+              {issues.length < MAX_LISTED
+                ? (
+                  <Button onClick={() => setLimit(Math.min(limit + PAGE_SIZE, MAX_LISTED))}>
+                    Show more ({formatCount(total - issues.length)} left)
+                  </Button>
+                )
+                : (
+                  <p className="fd-muted">
+                    The first {formatCount(MAX_LISTED)} issues are shown. Search to find the others.
+                  </p>
+                )}
             </div>
           )}
         </>
       );
     }
-    if (query || activeEnvironment) {
+    if (query || environment) {
       return (
         <Empty
           title="No matching issues"
@@ -99,6 +198,14 @@ export function IssuesScreen({ projectId }: { projectId: string | null }) {
     if (status === "resolved") {
       return <Empty title="No resolved issues" body="Issues you resolve are listed here." />;
     }
+    if (status === "ignored") {
+      return (
+        <Empty
+          title="No ignored issues"
+          body="Ignore an issue you do not plan to fix. It leaves the unresolved list and sends no alerts."
+        />
+      );
+    }
     return (
       <Empty
         title="No issues yet"
@@ -112,7 +219,7 @@ export function IssuesScreen({ projectId }: { projectId: string | null }) {
     <div>
       <PageHeader
         title="Issues"
-        subtitle={request.data ? plural(visible.length, "issue") : undefined}
+        subtitle={request.data ? plural(total, "issue") : undefined}
         actions={
           <Segmented label="Status" options={STATUS_FILTERS} value={status} onChange={setStatus} />
         }
@@ -130,7 +237,7 @@ export function IssuesScreen({ projectId }: { projectId: string | null }) {
           <select
             className="fd-select"
             aria-label="Environment"
-            value={activeEnvironment}
+            value={environment}
             onChange={(event) => setEnvironment(event.target.value)}
           >
             <option value={ALL_ENVIRONMENTS}>All environments</option>
@@ -148,6 +255,7 @@ export function IssuesScreen({ projectId }: { projectId: string | null }) {
           <option value="new">Newest</option>
         </select>
       </div>
+      <ActionNotice notice={notice} />
       {renderList()}
     </div>
   );

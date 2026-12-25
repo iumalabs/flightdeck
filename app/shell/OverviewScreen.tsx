@@ -3,7 +3,7 @@ import type { Session } from "../lib/use-session.ts";
 import { useApi, withProject } from "../lib/use-api.ts";
 import type { ApiState } from "../lib/use-api.ts";
 import { Link } from "../lib/navigation.tsx";
-import { formatCount, parseUtc, plural } from "../lib/format.ts";
+import { formatCount, plural } from "../lib/format.ts";
 import { Badge, Empty, LoadError, Loading, PageHeader, Section } from "../ui/ui.tsx";
 import { Trend } from "../ui/Trend.tsx";
 import type { TrendPoint } from "../ui/Trend.tsx";
@@ -22,13 +22,12 @@ interface Release {
   version: string;
 }
 
-const DAY_MS = 86_400_000;
-
-function sumTrends(issues: Issue[]): TrendPoint[] {
-  return (issues[0]?.trend ?? []).map((point, i) => ({
-    date: point.date,
-    count: issues.reduce((sum, issue) => sum + (issue.trend[i]?.count ?? 0), 0),
-  }));
+interface IssueSummary {
+  total: number;
+  unresolved: number;
+  regressed: number;
+  fresh: number;
+  trend: TrendPoint[];
 }
 
 function Tile(
@@ -55,7 +54,10 @@ export interface OverviewScreenProps {
 
 export function OverviewScreen({ session, project }: OverviewScreenProps) {
   const projectId = project?.id ?? null;
-  const issuesRequest = useApi<{ issues: Issue[] }>(withProject("/issues?status=all", projectId));
+  const summaryRequest = useApi<IssueSummary>(
+    project && withProject("/issues/summary", projectId),
+  );
+  const recentRequest = useApi<{ issues: Issue[] }>(withProject("/issues?limit=5", projectId));
   const checksRequest = useApi<{ checks: Check[] }>(withProject("/checks", projectId));
   const releasesRequest = useApi<{ releases: Release[] }>(withProject("/releases", projectId));
   const feedbackRequest = useApi<{ feedback: unknown[] }>(withProject("/feedback", projectId));
@@ -79,7 +81,7 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
       </div>
     );
   }
-  if (issuesRequest.loading) {
+  if (summaryRequest.loading) {
     return (
       <div>
         {header}
@@ -87,42 +89,36 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
       </div>
     );
   }
-  if (!issuesRequest.data) {
+  if (!summaryRequest.data) {
     return (
       <div>
         {header}
-        {issuesRequest.error && (
-          <LoadError what="issues" error={issuesRequest.error} onRetry={issuesRequest.reload} />
+        {summaryRequest.error && (
+          <LoadError what="issues" error={summaryRequest.error} onRetry={summaryRequest.reload} />
         )}
       </div>
     );
   }
 
-  const issues = issuesRequest.data.issues;
-  const unresolved = issues.filter((issue) => issue.status === "unresolved");
-  const regressed = unresolved.filter((issue) => issue.regressed);
-  const fresh = unresolved.filter((issue) =>
-    Date.now() - parseUtc(issue.firstSeen).getTime() < DAY_MS
-  );
+  const { total, unresolved, regressed, fresh, trend } = summaryRequest.data;
   const checks = checksRequest.data?.checks ?? [];
   const down = checks.filter((check) => check.status === "down");
-  const trend = sumTrends(issues);
 
   const problems: ReactNode[] = [
     ...down.map((check) => (
       <Link key={check.id} href={pathFor("uptime", check.id)}>{check.name} is down</Link>
     )),
-    ...(regressed.length > 0
+    ...(regressed > 0
       ? [
         <Link key="regressed" href={pathFor("issues")}>
-          {plural(regressed.length, "resolved issue")} came back
+          {plural(regressed, "resolved issue")} came back
         </Link>,
       ]
       : []),
-    ...(fresh.length > 0
+    ...(fresh > 0
       ? [
         <Link key="new" href={pathFor("issues")}>
-          {plural(fresh.length, "new issue")} in the last 24 hours
+          {plural(fresh, "new issue")} in the last 24 hours
         </Link>,
       ]
       : []),
@@ -141,7 +137,7 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
             {problems}
           </div>
         )
-        : issues.length > 0 && allClear && (
+        : total > 0 && allClear && (
           <div className="fd-banner">
             <strong>Nothing new</strong>
             <span style={{ color: "var(--fg2)" }}>
@@ -154,8 +150,8 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
         <Tile
           href={pathFor("issues")}
           label="Unresolved issues"
-          value={formatCount(unresolved.length)}
-          note={`${plural(issues.length, "issue")} in total`}
+          value={formatCount(unresolved)}
+          note={`${plural(total, "issue")} in total`}
         />
         <Tile
           href={pathFor("uptime")}
@@ -179,7 +175,7 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
         />
       </div>
 
-      {issues.length === 0
+      {total === 0
         ? (
           <Empty
             title="No errors received yet"
@@ -196,16 +192,26 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
             </Section>
             <div className="fd-columns">
               <Section title="Recent unresolved issues">
-                {unresolved.length > 0
+                {recentRequest.data
+                  ? unresolved > 0
+                    ? (
+                      <>
+                        <IssueList issues={recentRequest.data.issues} />
+                        <p>
+                          <Link href={pathFor("issues")}>See every issue</Link>
+                        </p>
+                      </>
+                    )
+                    : <p className="fd-muted">There are no unresolved issues.</p>
+                  : recentRequest.error
                   ? (
-                    <>
-                      <IssueList issues={unresolved.slice(0, 5)} />
-                      <p>
-                        <Link href={pathFor("issues")}>See every issue</Link>
-                      </p>
-                    </>
+                    <LoadError
+                      what="issues"
+                      error={recentRequest.error}
+                      onRetry={recentRequest.reload}
+                    />
                   )
-                  : <p className="fd-muted">Every issue is resolved.</p>}
+                  : <Loading />}
               </Section>
               <Section title="Uptime status">
                 {checks.length > 0

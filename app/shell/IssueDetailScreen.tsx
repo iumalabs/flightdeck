@@ -1,7 +1,8 @@
-import { useState } from "react";
 import { useApi, withProject } from "../lib/use-api.ts";
+import { useAction } from "../lib/use-action.ts";
+import type { Notice } from "../lib/use-action.ts";
 import { formatCount, formatTime } from "../lib/format.ts";
-import { Badge, Button, Facts, LevelBadge, Section, TimeAgo } from "../ui/ui.tsx";
+import { ActionNotice, Badge, Button, Facts, LevelBadge, Section, TimeAgo } from "../ui/ui.tsx";
 import type { Fact } from "../ui/ui.tsx";
 import { Trend } from "../ui/Trend.tsx";
 import type { TrendPoint } from "../ui/Trend.tsx";
@@ -66,13 +67,24 @@ function Breadcrumbs({ crumbs }: { crumbs: Breadcrumb[] }) {
   );
 }
 
-type Action = "resolve" | "resolve-next" | "unresolve";
+type Action = "resolve" | "resolve-next" | "unresolve" | "ignore";
 
-const ACTION_REQUEST: Record<Action, { path: string; body?: unknown }> = {
-  resolve: { path: "resolve", body: { mode: "exact" } },
-  "resolve-next": { path: "resolve", body: { mode: "next-release" } },
-  unresolve: { path: "unresolve" },
-};
+function requestFor(action: Action, issueId: string, projectId: string | null) {
+  const issue = `/issues/${encodeURIComponent(issueId)}`;
+  switch (action) {
+    case "resolve":
+      return { path: `${issue}/resolve`, body: { mode: "exact" } };
+    case "resolve-next":
+      return { path: `${issue}/resolve`, body: { mode: "next-release" } };
+    case "unresolve":
+      return { path: `${issue}/unresolve`, body: {} };
+    case "ignore":
+      return {
+        path: withProject("/issues/status", projectId),
+        body: { ids: [issueId], status: "ignored" },
+      };
+  }
+}
 
 export interface IssueDetailScreenProps {
   issueId: string;
@@ -84,27 +96,14 @@ export function IssueDetailScreen({ issueId, projectId, onViewTrace }: IssueDeta
   const request = useApi<IssueDetail>(
     withProject(`/issues/${encodeURIComponent(issueId)}`, projectId),
   );
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const { busy, notice, run } = useAction();
 
-  const run = async (action: Action) => {
-    setBusy(true);
-    setMessage(null);
-    const { path, body } = ACTION_REQUEST[action];
-    try {
-      const res = await fetch(`/api/internal/v1/issues/${encodeURIComponent(issueId)}/${path}`, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body ?? {}),
-      });
-      if (!res.ok) throw new Error(String(res.status));
-      request.reload();
-    } catch {
-      setMessage("Couldn't update this issue. Try again.");
-    } finally {
-      setBusy(false);
-    }
+  const act = async (action: Action) => {
+    const done = await run(
+      { method: "POST", ...requestFor(action, issueId, projectId) },
+      { failure: "Couldn't update this issue. Try again." },
+    );
+    if (done) request.reload();
   };
 
   return (
@@ -113,8 +112,8 @@ export function IssueDetailScreen({ issueId, projectId, onViewTrace }: IssueDeta
         <IssueBody
           issue={issue}
           busy={busy}
-          message={message}
-          onAction={run}
+          notice={notice}
+          onAction={act}
           onViewTrace={onViewTrace}
         />
       )}
@@ -123,10 +122,10 @@ export function IssueDetailScreen({ issueId, projectId, onViewTrace }: IssueDeta
 }
 
 function IssueBody(
-  { issue, busy, message, onAction, onViewTrace }: {
+  { issue, busy, notice, onAction, onViewTrace }: {
     issue: IssueDetail;
     busy: boolean;
-    message: string | null;
+    notice: Notice | null;
     onAction: (action: Action) => void;
     onViewTrace: (traceId: string) => Promise<boolean>;
   },
@@ -160,7 +159,7 @@ function IssueBody(
             marginTop: 16,
           }}
         >
-          {issue.status === "resolved"
+          {issue.status !== "unresolved"
             ? <Button disabled={busy} onClick={() => onAction("unresolve")}>Reopen</Button>
             : (
               <>
@@ -170,16 +169,22 @@ function IssueBody(
                 <Button disabled={busy} onClick={() => onAction("resolve-next")}>
                   Resolve in next release
                 </Button>
+                <Button disabled={busy} onClick={() => onAction("ignore")}>Ignore</Button>
               </>
             )}
           {issue.traceId && <TraceButton traceId={issue.traceId} onViewTrace={onViewTrace} />}
           <LevelBadge level={issue.level} />
           {issue.status === "resolved" && <Badge tone="success">Resolved</Badge>}
+          {issue.status === "ignored" && <Badge>Ignored</Badge>}
           {issue.regressed && <Badge tone="danger">Regressed</Badge>}
         </div>
-        <div role="status" className="fd-tone-danger">
-          {message && <p style={{ margin: "12px 0 0" }}>{message}</p>}
-        </div>
+        {issue.status === "ignored" && (
+          <p className="fd-muted" style={{ margin: "12px 0 0" }}>
+            New events are still counted, but this issue stays out of the unresolved list and sends
+            no alerts until you reopen it.
+          </p>
+        )}
+        <ActionNotice notice={notice} />
       </header>
 
       <div className="fd-detail">

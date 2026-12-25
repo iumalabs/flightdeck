@@ -16,6 +16,7 @@ const ACTIONS: Record<string, string> = {
   "dsn.rotate": "replaced the DSN of a project",
   "github.connect": "connected a GitHub repository",
   "github.disconnect": "disconnected the GitHub repository",
+  "issue.ignore": "ignored an issue",
   "issue.resolve": "resolved an issue",
   "issue.unresolve": "reopened an issue",
   "log_export.provision": "created log export credentials",
