@@ -39,6 +39,8 @@ jobs:
         with:
           deno-version: v2.x
 
+      # The migration tasks run the wrangler installed here. `npm:wrangler` without a version is not
+      # in deno.lock, so Deno would resolve it again and fail on outdated cached registry data.
       - run: deno install
 
       - name: apply production migrations
