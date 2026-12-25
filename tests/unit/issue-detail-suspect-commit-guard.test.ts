@@ -52,7 +52,7 @@ class FakeD1 {
       if (sql.startsWith("SELECT id, project_id, title")) {
         return Promise.resolve(ISSUE_ROW as unknown as T);
       }
-      if (sql.startsWith("SELECT payload, trace_id FROM events")) {
+      if (sql.includes("FROM events e WHERE e.issue_id")) {
         return Promise.resolve(
           { payload: JSON.stringify(EVENT_PAYLOAD), trace_id: null } as unknown as T,
         );

@@ -1,22 +1,29 @@
 import { useApi, withProject } from "../lib/use-api.ts";
+import type { ApiState } from "../lib/use-api.ts";
 import { useAction } from "../lib/use-action.ts";
 import type { Notice } from "../lib/use-action.ts";
 import { formatCount, formatTime } from "../lib/format.ts";
-import { ActionNotice, Badge, Button, Facts, LevelBadge, Section, TimeAgo } from "../ui/ui.tsx";
+import {
+  ActionNotice,
+  Badge,
+  Button,
+  Empty,
+  Facts,
+  LevelBadge,
+  LoadError,
+  Section,
+  TimeAgo,
+} from "../ui/ui.tsx";
 import type { Fact } from "../ui/ui.tsx";
 import { Trend } from "../ui/Trend.tsx";
 import type { TrendPoint } from "../ui/Trend.tsx";
 import { formatValue, StackTrace } from "./StackTrace.tsx";
-import type { StackFrame } from "./StackTrace.tsx";
+import { EventBar, EventHistory } from "./IssueEvents.tsx";
+import type { Breadcrumb, EventDetails, IssueEvent } from "./IssueEvents.tsx";
+import { Link } from "../lib/navigation.tsx";
+import { pathFor } from "./paths.ts";
 import { DetailPage } from "./DetailPage.tsx";
 import { TraceButton } from "./TraceButton.tsx";
-
-interface Breadcrumb {
-  timestamp?: string | number;
-  category?: string | null;
-  message?: string | null;
-  data?: Record<string, unknown>;
-}
 
 interface IssueDetail {
   id: string;
@@ -26,13 +33,10 @@ interface IssueDetail {
   eventCount: number;
   firstSeen: string;
   lastSeen: string;
-  latestEvent: {
-    stacktrace: { frames?: StackFrame[] } | null;
-    breadcrumbs: Breadcrumb[];
-    tags: Record<string, string>;
-    contexts: Record<string, unknown>;
-    user: { id?: string; email?: string; username?: string; ip_address?: string } | null;
-  } | null;
+  latestEvent: EventDetails | null;
+  latestEventId: string | null;
+  latestEventAt: string | null;
+  olderEventId: string | null;
   /** False when retention has removed every stored event of this issue. */
   eventDataRetained: boolean;
   suspectCommit: { sha: string; message: string; author: string; url: string } | null;
@@ -88,13 +92,20 @@ function requestFor(action: Action, issueId: string, projectId: string | null) {
 
 export interface IssueDetailScreenProps {
   issueId: string;
+  /** Null for the latest event. */
+  eventId: string | null;
   projectId: string | null;
   onViewTrace: (traceId: string) => Promise<boolean>;
 }
 
-export function IssueDetailScreen({ issueId, projectId, onViewTrace }: IssueDetailScreenProps) {
-  const request = useApi<IssueDetail>(
-    withProject(`/issues/${encodeURIComponent(issueId)}`, projectId),
+export function IssueDetailScreen(
+  { issueId, eventId, projectId, onViewTrace }: IssueDetailScreenProps,
+) {
+  const issuePath = `/issues/${encodeURIComponent(issueId)}`;
+  const request = useApi<IssueDetail>(withProject(issuePath, projectId));
+  const eventRequest = useApi<IssueEvent>(
+    eventId && withProject(`${issuePath}/events/${encodeURIComponent(eventId)}`, projectId),
+    { keepWithin: issueId },
   );
   const { busy, notice, run } = useAction();
 
@@ -111,6 +122,9 @@ export function IssueDetailScreen({ issueId, projectId, onViewTrace }: IssueDeta
       {(issue) => (
         <IssueBody
           issue={issue}
+          eventId={eventId}
+          eventRequest={eventRequest}
+          projectId={projectId}
           busy={busy}
           notice={notice}
           onAction={act}
@@ -122,15 +136,31 @@ export function IssueDetailScreen({ issueId, projectId, onViewTrace }: IssueDeta
 }
 
 function IssueBody(
-  { issue, busy, notice, onAction, onViewTrace }: {
+  { issue, eventId, eventRequest, projectId, busy, notice, onAction, onViewTrace }: {
     issue: IssueDetail;
+    eventId: string | null;
+    eventRequest: ApiState<IssueEvent>;
+    projectId: string | null;
     busy: boolean;
     notice: Notice | null;
     onAction: (action: Action) => void;
     onViewTrace: (traceId: string) => Promise<boolean>;
   },
 ) {
-  const event = issue.latestEvent;
+  const latest: IssueEvent | null = issue.latestEventId === null ? null : {
+    id: issue.latestEventId,
+    receivedAt: issue.latestEventAt ?? issue.lastSeen,
+    environment: issue.environment,
+    release: issue.release,
+    traceId: issue.traceId,
+    newerId: null,
+    olderId: issue.olderEventId,
+    details: issue.latestEvent,
+  };
+  // The event shown before stays, dimmed, until the chosen one has loaded.
+  const shown = eventId === null || eventRequest.loading ? latest : eventRequest.data;
+  const switching = eventId !== null && !eventRequest.error && shown?.id !== eventId;
+  const event = shown?.details;
   const frames = event?.stacktrace?.frames ?? [];
   const crumbs = event?.breadcrumbs ?? [];
   const tags = Object.entries(event?.tags ?? {});
@@ -172,7 +202,9 @@ function IssueBody(
                 <Button disabled={busy} onClick={() => onAction("ignore")}>Ignore</Button>
               </>
             )}
-          {issue.traceId && <TraceButton traceId={issue.traceId} onViewTrace={onViewTrace} />}
+          {shown?.traceId && (
+            <TraceButton key={shown.traceId} traceId={shown.traceId} onViewTrace={onViewTrace} />
+          )}
           <LevelBadge level={issue.level} />
           {issue.status === "resolved" && <Badge tone="success">Resolved</Badge>}
           {issue.status === "ignored" && <Badge>Ignored</Badge>}
@@ -187,9 +219,33 @@ function IssueBody(
         <ActionNotice notice={notice} />
       </header>
 
-      <div className="fd-detail">
+      {shown && <EventBar issueId={issue.id} event={shown} />}
+      {eventId && eventRequest.error && (
+        eventRequest.error.status === 404
+          ? (
+            <Empty
+              title="This event is no longer stored"
+              body="Events are deleted after 90 days."
+              action={<Link href={pathFor("issues", issue.id)}>Show the latest event</Link>}
+            />
+          )
+          : (
+            <LoadError
+              what="this event"
+              error={eventRequest.error}
+              onRetry={eventRequest.reload}
+            />
+          )
+      )}
+      <div
+        className={`fd-detail${switching ? " fd-switching" : ""}`}
+        aria-busy={switching || undefined}
+      >
         <div style={{ minWidth: 0 }}>
-          {!issue.eventDataRetained
+          {/* An event that could not be loaded is reported above. */}
+          {!shown && issue.eventDataRetained
+            ? null
+            : !issue.eventDataRetained
             ? (
               <Section title="Event details">
                 <p className="fd-muted" style={{ margin: 0 }}>
@@ -253,6 +309,10 @@ function IssueBody(
               </div>
             </Section>
           )}
+
+          {issue.eventDataRetained && (
+            <EventHistory issueId={issue.id} projectId={projectId} currentId={shown?.id ?? null} />
+          )}
         </div>
 
         <aside aria-label="Issue facts">
@@ -267,8 +327,8 @@ function IssueBody(
                 ["Events", formatCount(issue.eventCount)],
                 ["Last seen", <TimeAgo key="last" value={issue.lastSeen} />],
                 ["First seen", <TimeAgo key="first" value={issue.firstSeen} />],
-                ["Environment", issue.environment],
-                ["Release", issue.release],
+                ["Environment", shown?.environment],
+                ["Release", shown?.release],
               ]}
             />
           </div>

@@ -867,6 +867,47 @@ th[aria-sort] .fd-sort {
   font-variant-numeric: tabular-nums;
 }
 
+.fd-event-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 24px;
+  padding: 10px 12px 10px 20px;
+}
+
+.fd-step {
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+
+.fd-step[aria-disabled] {
+  color: var(--fg3);
+  opacity: 0.6;
+}
+
+.fd-switching {
+  opacity: 0.5;
+}
+
+.fd-events {
+  table-layout: fixed;
+}
+
+.fd-events th:first-child {
+  width: 42%;
+  max-width: none;
+}
+
+.fd-events th:nth-child(2) {
+  width: 26%;
+}
+
+.fd-table tr[aria-current] {
+  background: var(--accent-soft);
+}
+
 .fd-detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;

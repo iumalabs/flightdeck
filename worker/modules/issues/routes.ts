@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { sessionAuth } from "../../auth/session.ts";
 import type { SessionIdentity } from "../../auth/session.ts";
-import type { Breadcrumb, EventPayload, StackFrame, UserContext } from "../ingest/types.ts";
+import type { StackFrame } from "../ingest/types.ts";
 import { deriveCulpritFrame } from "../ingest/fingerprint.ts";
 import { resolveOrCreateRelease } from "../ingest/release-lookup.ts";
 import { lookupSuspectCommit } from "../github/suspect-commit.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
+import { listEvents, loadEvent, shapeEvent } from "./events.ts";
 import { listIssues, parseFilter, summarizeIssues } from "./list.ts";
 import { changeStatus, parseStatusChange } from "./status.ts";
 import { loadIssueTrend } from "./trend.ts";
@@ -58,39 +59,6 @@ issuesRoutes.post("/status", async (c) => {
   return c.json({ status: change.status, changed });
 });
 
-interface EventRow {
-  payload: string;
-  trace_id: string | null;
-  environment: string | null;
-  release: string | null;
-  received_at: string;
-}
-
-interface LatestEvent {
-  stacktrace: { frames?: StackFrame[] } | null;
-  breadcrumbs: Breadcrumb[];
-  tags: Record<string, string>;
-  contexts: Record<string, unknown>;
-  // issue #130 — Sentry's standard `Sentry.setUser({...})` shape, carried through from the raw
-  // event payload the same way tags/contexts already are.
-  user: UserContext | null;
-}
-
-export function shapeLatestEvent(payload: EventPayload): LatestEvent {
-  const exceptionValue = payload.exception?.values?.at(-1);
-  const breadcrumbs = Array.isArray(payload.breadcrumbs)
-    ? payload.breadcrumbs
-    : payload.breadcrumbs?.values ?? [];
-
-  return {
-    stacktrace: exceptionValue?.stacktrace ?? null,
-    breadcrumbs,
-    tags: payload.tags ?? {},
-    contexts: payload.contexts ?? {},
-    user: payload.user ?? null,
-  };
-}
-
 // contracts/internal-api.md's GET /api/internal/issues/{id} — the latest event's stack trace,
 // breadcrumbs, and tags/context, plus the suspect commit (spec FR-011, research.md §10) when a
 // GitHub repo is connected.
@@ -111,29 +79,18 @@ issuesRoutes.get("/:id", async (c) => {
     return c.text("Not Found", 404);
   }
 
-  const latestEventRow = await c.env.DB
-    .prepare(
-      `SELECT payload, trace_id, environment, release, received_at FROM events WHERE issue_id = ?1 ORDER BY received_at DESC LIMIT 1`,
-    )
-    .bind(id)
-    .first<EventRow>();
-
-  let latestEvent: LatestEvent | null = null;
+  const latest = await loadEvent(c.env.DB, id);
   let culpritFrame: StackFrame | null = null;
-  if (latestEventRow) {
-    try {
-      const payload = JSON.parse(latestEventRow.payload) as EventPayload;
-      latestEvent = shapeLatestEvent(payload);
-      culpritFrame = deriveCulpritFrame(payload);
-    } catch {
-      latestEvent = null;
-    }
+  try {
+    culpritFrame = latest?.payload ? deriveCulpritFrame(latest.payload) : null;
+  } catch {
+    culpritFrame = null;
   }
 
   // Belt-and-suspenders: lookupSuspectCommit is documented to resolve to null (never throw) on
   // every failure mode it knows about, but an unexpected throw here must still degrade to "no
   // suspect commit shown" rather than 500ing the whole issue-detail response — same
-  // try/catch-and-continue treatment as the latestEventRow parse above.
+  // try/catch-and-continue treatment as the culprit frame above.
   let suspectCommit = null;
   try {
     suspectCommit = await lookupSuspectCommit(
@@ -173,7 +130,10 @@ issuesRoutes.get("/:id", async (c) => {
     eventCount: issue.event_count,
     firstSeen: issue.first_seen,
     lastSeen: issue.last_seen,
-    latestEvent,
+    latestEvent: latest?.payload ? shapeEvent(latest.payload) : null,
+    // Where the latest event stands among the stored ones, for stepping through them (issue #209).
+    latestEventId: latest?.id ?? null,
+    olderEventId: latest?.olderId ?? null,
     // T050 (specs/002-error-monitoring Phase 8 Convergence, spec.md's Edge Case "An issue's only
     // recorded occurrence ages past the retention window" / FR-015) — distinguishes "no
     // stack trace/breadcrumbs were ever recorded" (an events row exists, its payload just never
@@ -182,19 +142,19 @@ issuesRoutes.get("/:id", async (c) => {
     // decrements, worker/modules/ingest/retention.ts's pruneOldEvents deletes from `events` only —
     // proves at least one WAS ingested). Every issue's `event_count` starts at 1 at creation
     // (routes.ts's "event" item dispatch inserts the issue and its first event together), so a
-    // missing `latestEventRow` here can only mean retention pruned it, never "no event ever
+    // missing `latest` here can only mean retention pruned it, never "no event ever
     // existed."
-    eventDataRetained: latestEventRow !== null,
+    eventDataRetained: latest !== null,
     suspectCommit,
     // contracts/traces-internal-api.md's addition (specs/003-distributed-tracing) — the latest
     // event's trace_id, null when it carried no contexts.trace (spec FR-009, "absent, not an
     // error state").
-    traceId: latestEventRow?.trace_id ?? null,
+    traceId: latest?.traceId ?? null,
     // issue #129 — the latest event's environment, null when no event carried one (or none
     // retained).
-    environment: latestEventRow?.environment ?? null,
-    release: latestEventRow?.release ?? null,
-    latestEventAt: latestEventRow?.received_at ?? null,
+    environment: latest?.environment ?? null,
+    release: latest?.release ?? null,
+    latestEventAt: latest?.receivedAt ?? null,
     trend: await loadIssueTrend(c.env.DB, id),
     status: issue.status,
     regressed: issue.status === "unresolved" && issue.resolved_mode !== null,
@@ -206,6 +166,29 @@ issuesRoutes.get("/:id", async (c) => {
       receivedAt: row.received_at,
     })),
   });
+});
+
+// Events of an issue, scoped to the project like the issue itself.
+async function ownsIssue(db: D1Database, issueId: string, project: string | undefined) {
+  const resolved = await resolveRequestedProject(db, project ?? null);
+  return resolved !== null &&
+    await db.prepare(`SELECT 1 FROM issues WHERE id = ?1 AND project_id = ?2`)
+        .bind(issueId, resolved.id).first() !== null;
+}
+
+issuesRoutes.get("/:id/events", async (c) => {
+  const id = c.req.param("id");
+  if (!await ownsIssue(c.env.DB, id, c.req.query("project"))) return c.text("Not Found", 404);
+  return c.json(await listEvents(c.env.DB, id, c.req.query("before") ?? null));
+});
+
+issuesRoutes.get("/:id/events/:eventId", async (c) => {
+  const id = c.req.param("id");
+  if (!await ownsIssue(c.env.DB, id, c.req.query("project"))) return c.text("Not Found", 404);
+  const event = await loadEvent(c.env.DB, id, c.req.param("eventId"));
+  if (!event) return c.text("Not Found", 404);
+  const { payload, ...rest } = event;
+  return c.json({ ...rest, details: payload && shapeEvent(payload) });
 });
 
 interface ResolveBody {

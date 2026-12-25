@@ -242,10 +242,11 @@ test("environment, user, and contexts surface on the issue list/detail, and a re
   // Detail page: environment tag, User section, Contexts section.
   await issueRow.click();
   await expect(page.getByRole("heading", { name: new RegExp(`^${uniqueTitle}:`) })).toBeVisible();
-  await expect(page.getByText("production", { exact: true })).toBeVisible();
+  const facts = page.getByLabel("Issue facts");
+  await expect(facts.getByText("production", { exact: true })).toBeVisible();
 
-  await expect(page.getByText("User", { exact: true })).toBeVisible();
-  await expect(page.getByText("qa-user-42@example.com")).toBeVisible();
+  await expect(facts.getByText("User", { exact: true })).toBeVisible();
+  await expect(facts.getByText("qa-user-42@example.com")).toBeVisible();
 
   // The group label is rendered with a CSS uppercase text-transform, but the underlying text
   // content (what Playwright matches) is still the raw lowercase context key.
@@ -290,7 +291,7 @@ test("environment, user, and contexts surface on the issue list/detail, and a re
 
   await issueRow.click();
   await expect(page.getByText("Regressed", { exact: true })).toBeVisible();
-  await expect(page.getByText("staging", { exact: true })).toBeVisible();
+  await expect(facts.getByText("staging", { exact: true })).toBeVisible();
 
   await context.close();
 });
