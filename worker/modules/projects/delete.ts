@@ -1,3 +1,4 @@
+import { chunkPrefix } from "../releases/chunks.ts";
 import { revokeExportToken } from "../logs/r2-provision.ts";
 
 export interface DeleteProjectEnv {
@@ -73,9 +74,10 @@ export async function deleteProject(
     return "export-not-revoked";
   }
 
-  // Object keys start with the project id in both buckets.
+  // Object keys start with the project id in both buckets, except those of unfinished uploads.
   await deleteObjects(env.LOGS, `${projectId}/`);
   await deleteObjects(env.SOURCE_MAPS, `${projectId}/`);
+  await deleteObjects(env.SOURCE_MAPS, chunkPrefix(projectId));
 
   await env.DB.batch([
     ...DELETE_STATEMENTS.map((sql) => env.DB.prepare(sql).bind(projectId)),

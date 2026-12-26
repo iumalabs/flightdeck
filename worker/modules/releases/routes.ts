@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { apiTokenAuth } from "../../auth/api-token.ts";
 import type { ApiTokenIdentity } from "../../auth/api-token.ts";
 import { sessionAuth } from "../../auth/session.ts";
@@ -6,7 +6,25 @@ import type { SessionIdentity } from "../../auth/session.ts";
 import { generateRawToken, hashToken } from "../../auth/api-token.ts";
 import { resolveOrCreateRelease } from "../ingest/release-lookup.ts";
 import { computeCrashFreeRate } from "../ingest/release-health.ts";
-import { commitsToRows, isProjectAuthorized, isProjectSlugAuthorized } from "./request-shape.ts";
+import {
+  commitsToRows,
+  isProjectAuthorized,
+  isProjectSlugAuthorized,
+  parseAssembleRequest,
+  toIsoDate,
+} from "./request-shape.ts";
+import {
+  CHUNK_SIZE,
+  CHUNKS_PER_REQUEST,
+  findMissingChunks,
+  hexDigest,
+  joinChunks,
+  MAX_CHUNKS,
+  MAX_REQUEST_BYTES,
+  storeChunk,
+} from "./chunks.ts";
+import { BundleError, MAX_SOURCE_MAP_BYTES, readSourceMaps } from "./source-bundle.ts";
+import { storeSourceMaps } from "./source-maps.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
 
 interface Env {
@@ -20,25 +38,30 @@ interface Env {
 // apiTokenAuth-gated, `{org_slug}` accepted but never validated (research.md §3).
 // ============================================================================
 
-export const releasesCliRoutes = new Hono<
-  { Bindings: Env; Variables: { apiToken: ApiTokenIdentity } }
->();
+interface CliEnv {
+  Bindings: Env;
+  Variables: { apiToken: ApiTokenIdentity };
+}
+
+export const releasesCliRoutes = new Hono<CliEnv>();
 
 releasesCliRoutes.use("*", apiTokenAuth);
 
-const MAX_SOURCE_MAP_BYTES = 5_000_000;
 const R2_DELETE_LIMIT = 1_000;
 
 interface CreateReleaseBody {
   version?: string;
-  projects?: string[];
+  projects?: (string | number)[];
   ref?: string;
   url?: string;
   dateReleased?: string;
 }
 
-// `sentry-cli releases new <version>`.
-releasesCliRoutes.post("/organizations/:orgSlug/releases/", async (c) => {
+// `sentry-cli releases new <version>`. Version 2 of sentry-cli uses the path with the project.
+releasesCliRoutes.post("/organizations/:orgSlug/releases/", createRelease);
+releasesCliRoutes.post("/projects/:orgSlug/:projectSlug/releases/", createRelease);
+
+async function createRelease(c: Context<CliEnv>) {
   const body = await c.req.json().catch(() => null) as CreateReleaseBody | null;
   if (!body || typeof body.version !== "string" || !Array.isArray(body.projects)) {
     return c.text("Bad Request", 400);
@@ -70,8 +93,8 @@ releasesCliRoutes.post("/organizations/:orgSlug/releases/", async (c) => {
     )
     .run();
 
-  return c.json({ version: body.version, dateCreated: release.created_at }, 201);
-});
+  return c.json(await getReleaseForProject(c.env.DB, apiToken.projectId, body.version), 201);
+}
 
 interface UpdateReleaseBody {
   ref?: string;
@@ -87,21 +110,27 @@ interface UpdateReleaseBody {
 // infrastructure; the CONFIRMED endpoint shape instead has the client send commit data directly
 // in this same request body, which is simpler and needs no GitHub API call at all — a correction
 // made during implementation, see research.md).
-releasesCliRoutes.put("/organizations/:orgSlug/releases/:version/", async (c) => {
-  const version = c.req.param("version");
+releasesCliRoutes.put("/organizations/:orgSlug/releases/:version/", updateRelease);
+releasesCliRoutes.put("/projects/:orgSlug/:projectSlug/releases/:version/", updateRelease);
+
+async function updateRelease(c: Context<CliEnv>) {
+  const version = c.req.param("version")!;
   const apiToken = c.get("apiToken");
+  const projectSlug = c.req.param("projectSlug");
+  if (projectSlug && !isProjectSlugAuthorized(apiToken.projectId, projectSlug)) {
+    return c.text("Forbidden", 403);
+  }
   const body = await c.req.json().catch(() => null) as UpdateReleaseBody | null;
   if (!body) return c.text("Bad Request", 400);
 
   const release = await resolveOrCreateRelease(c.env.DB, apiToken.projectId, version);
-  const updated = await c.env.DB
+  await c.env.DB
     .prepare(
       `UPDATE releases SET ref = COALESCE(?2, ref), url = COALESCE(?3, url), date_released = COALESCE(?4, date_released)
-       WHERE id = ?1
-       RETURNING date_released`,
+       WHERE id = ?1`,
     )
     .bind(release.id, body.ref ?? null, body.url ?? null, body.dateReleased ?? null)
-    .first<{ date_released: string | null }>();
+    .run();
 
   if (Array.isArray(body.commits) && body.commits.length > 0) {
     const rows = commitsToRows(body.commits);
@@ -134,12 +163,11 @@ releasesCliRoutes.put("/organizations/:orgSlug/releases/:version/", async (c) =>
   // request's body carried was misleading — a set-commits call with no dateReleased of its own
   // would otherwise report dateReleased: null even for an already-finalized release, when the
   // stored value was untouched by COALESCE).
-  return c.json({ version, dateReleased: updated?.date_released ?? null }, 200);
-});
+  return c.json(await getReleaseForProject(c.env.DB, apiToken.projectId, version), 200);
+}
 
-// `sentry-cli releases files <version> upload-sourcemaps <path>` — additive second front door
-// into the SAME source_maps/releases tables Module 2's dashboard upload endpoint writes into
-// (worker/modules/projects/routes.ts), not a replacement.
+// One source map in one request, for builds that do not use sentry-cli. `name` is the JavaScript
+// file that the map belongs to.
 releasesCliRoutes.post(
   "/projects/:orgSlug/:projectSlug/releases/:version/files/",
   async (c) => {
@@ -161,41 +189,125 @@ releasesCliRoutes.post(
     }
 
     const release = await resolveOrCreateRelease(c.env.DB, apiToken.projectId, version);
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(name));
-    const hashHex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join(
-      "",
+    const contents = new Uint8Array(await file.arrayBuffer());
+    const [id] = await storeSourceMaps(
+      c.env,
+      {
+        projectId: apiToken.projectId,
+        releaseId: release.id,
+        version,
+        actorSub: apiToken.createdBy,
+      },
+      [{ name, read: () => contents }],
     );
-    const objectKey = `${apiToken.projectId}/${version}/${hashHex}`;
-    await c.env.SOURCE_MAPS.put(objectKey, await file.arrayBuffer());
-
-    const id = crypto.randomUUID();
-    await c.env.DB
-      .prepare(
-        `INSERT INTO source_maps (id, project_id, release_id, minified_path_pattern, r2_object_key)
-         VALUES (?1, ?2, ?3, ?4, ?5)`,
-      )
-      .bind(id, apiToken.projectId, release.id, name, objectKey)
-      .run();
-
-    await c.env.DB
-      .prepare(`INSERT INTO audit_log (id, actor_sub, action, after_json) VALUES (?1, ?2, ?3, ?4)`)
-      .bind(
-        crypto.randomUUID(),
-        apiToken.createdBy,
-        "release.upload_sourcemap",
-        JSON.stringify({ projectId: apiToken.projectId, version, sourceMapId: id }),
-      )
-      .run();
 
     return c.json({ id }, 201);
   },
 );
 
+// ---- `sentry-cli sourcemaps upload` (issue #232) ----
+// 1. GET chunk-upload: how to split the bundle. 2. POST assemble: which chunks are missing.
+// 3. POST chunk-upload: those chunks. 4. POST assemble again: the bundle is read and stored.
+
+releasesCliRoutes.get("/organizations/:orgSlug/chunk-upload/", (c) =>
+  c.json({
+    url: new URL(c.req.path, c.req.url).href,
+    chunkSize: CHUNK_SIZE,
+    chunksPerRequest: CHUNKS_PER_REQUEST,
+    maxRequestSize: MAX_REQUEST_BYTES,
+    maxFileSize: CHUNK_SIZE * MAX_CHUNKS,
+    concurrency: 2,
+    hashAlgorithm: "sha1",
+    compression: [],
+    // sentry-cli 2 sends a bundle only when "release_files" is here too.
+    accept: ["release_files", "artifact_bundles", "artifact_bundles_v2"],
+  }));
+
+releasesCliRoutes.post("/organizations/:orgSlug/chunk-upload/", async (c) => {
+  // Some room for the multipart headers.
+  if (Number(c.req.header("Content-Length") ?? 0) > MAX_REQUEST_BYTES + 100_000) {
+    return c.json({ detail: "Payload Too Large" }, 413);
+  }
+  const { file: files = [] } = await c.req.parseBody({ all: true }).catch(() => ({})) as {
+    file?: File | string | (File | string)[];
+  };
+  const chunks = [files].flat();
+  if (chunks.length === 0 || chunks.length > CHUNKS_PER_REQUEST) {
+    return c.json({ detail: `Send 1 to ${CHUNKS_PER_REQUEST} chunks` }, 400);
+  }
+  for (const chunk of chunks) {
+    if (!(chunk instanceof File) || chunk.size > CHUNK_SIZE) {
+      return c.json({ detail: "Invalid chunk" }, 400);
+    }
+    const data = await chunk.arrayBuffer();
+    if (await hexDigest("SHA-1", data) !== chunk.name) {
+      return c.json({ detail: "Chunk checksum mismatch" }, 400);
+    }
+    await storeChunk(c.env.SOURCE_MAPS, c.get("apiToken").projectId, chunk.name, data);
+  }
+  return c.body(null, 200);
+});
+
+releasesCliRoutes.post("/organizations/:orgSlug/artifactbundle/assemble/", async (c) => {
+  const apiToken = c.get("apiToken");
+  const body = parseAssembleRequest(await c.req.json().catch(() => null));
+  if (!body) return c.json({ detail: "Bad Request" }, 400);
+  if (!isProjectAuthorized(apiToken.projectId, body.projects)) {
+    return c.json({ detail: "The token belongs to another project" }, 403);
+  }
+
+  const failed = (detail: string) => c.json({ state: "error", missingChunks: [], detail });
+  if (!body.version) return failed("Name the release with --release");
+  if (body.chunks.length > MAX_CHUNKS) {
+    return failed(
+      `The upload is larger than ${MAX_CHUNKS * CHUNK_SIZE / 1024 / 1024} MB. Split it up.`,
+    );
+  }
+
+  const missingChunks = await findMissingChunks(
+    c.env.SOURCE_MAPS,
+    apiToken.projectId,
+    body.chunks,
+  );
+  if (missingChunks.length > 0) return c.json({ state: "not_found", missingChunks, detail: null });
+
+  const bundle = await joinChunks(
+    c.env.SOURCE_MAPS,
+    apiToken.projectId,
+    body.chunks,
+    body.checksum,
+  );
+  if (!bundle) return failed("The uploaded chunks do not form the announced file. Try again.");
+
+  try {
+    const maps = readSourceMaps(bundle);
+    const release = await resolveOrCreateRelease(c.env.DB, apiToken.projectId, body.version);
+    await storeSourceMaps(
+      c.env,
+      {
+        projectId: apiToken.projectId,
+        releaseId: release.id,
+        version: body.version,
+        actorSub: apiToken.createdBy,
+      },
+      maps,
+    );
+  } catch (error) {
+    if (error instanceof BundleError) return failed(error.message);
+    throw error;
+  }
+  return c.json({ state: "ok", missingChunks: [], detail: null });
+});
+
 interface DeployBody {
   environment?: string;
+  name?: string;
+  url?: string;
+  dateStarted?: string;
+  dateFinished?: string;
 }
 
-// `sentry-cli releases deploys new --release <v> -e <env>`.
+// `sentry-cli deploys new --release <v> -e <env>`.
 releasesCliRoutes.post("/organizations/:orgSlug/releases/:version/deploys/", async (c) => {
   const version = c.req.param("version");
   const apiToken = c.get("apiToken");
@@ -221,7 +333,34 @@ releasesCliRoutes.post("/organizations/:orgSlug/releases/:version/deploys/", asy
     )
     .run();
 
-  return c.json({ id }, 201);
+  return c.json({
+    id,
+    environment: body.environment,
+    name: body.name ?? null,
+    url: body.url ?? null,
+    dateStarted: body.dateStarted ?? null,
+    dateFinished: body.dateFinished ?? null,
+  }, 201);
+});
+
+// `sentry-cli deploys list --release <v>`.
+releasesCliRoutes.get("/organizations/:orgSlug/releases/:version/deploys/", async (c) => {
+  const { results } = await c.env.DB
+    .prepare(
+      `SELECT d.id, d.environment, d.deployed_at FROM deploys d
+       JOIN releases r ON r.id = d.release_id
+       WHERE r.project_id = ?1 AND r.version = ?2 ORDER BY d.deployed_at DESC`,
+    )
+    .bind(c.get("apiToken").projectId, c.req.param("version"))
+    .all<{ id: string; environment: string; deployed_at: string }>();
+  return c.json(results.map((deploy) => ({
+    id: deploy.id,
+    environment: deploy.environment,
+    name: null,
+    url: null,
+    dateStarted: null,
+    dateFinished: toIsoDate(deploy.deployed_at),
+  })));
 });
 
 interface ReleaseListRow {
@@ -238,7 +377,11 @@ interface CliReleaseView {
 }
 
 function toCliReleaseView(row: ReleaseListRow): CliReleaseView {
-  return { version: row.version, dateReleased: row.date_released, dateCreated: row.created_at };
+  return {
+    version: row.version,
+    dateReleased: row.date_released && toIsoDate(row.date_released),
+    dateCreated: toIsoDate(row.created_at),
+  };
 }
 
 // Shared query helpers backing both the org-scoped (`/organizations/{org_slug}/releases/...`) and

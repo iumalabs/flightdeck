@@ -108,28 +108,32 @@ async function loadTracer(
       `SELECT sm.r2_object_key AS r2_object_key, sm.minified_path_pattern AS minified_path_pattern
        FROM source_maps sm
        JOIN releases r ON r.id = sm.release_id
-       WHERE r.project_id = ?1 AND r.version = ?2`,
+       WHERE r.project_id = ?1 AND r.version = ?2
+       ORDER BY sm.rowid DESC`,
     )
     .bind(projectId, release)
     .all<SourceMapRow>();
 
-  const row = results.find((candidate) =>
-    matchesSourceMapPattern(candidate.minified_path_pattern, minifiedPath)
+  // A build that uploads every file also has the JavaScript file itself under this name, and its map
+  // under the name with ".map" added (issue #232). The first one that is a source map is used.
+  const candidates = [minifiedPath, `${withoutQuery(minifiedPath)}.map`].flatMap((path) =>
+    results.filter((row) => matchesSourceMapPattern(row.minified_path_pattern, path))
   );
-  if (!row) return null;
-
-  const object = await r2.get(row.r2_object_key);
-  if (!object) return null;
-
-  // issue #125 — a malformed/non-JSON uploaded source map (bad upload, truncated file, etc.) must
-  // not permanently 500 every subsequent event referencing it. Both the JSON parse (non-JSON
-  // content) and the TraceMap constructor (structurally-invalid-but-valid-JSON, e.g. missing
-  // `mappings`/`sources`) can throw — treated the same as every other "can't resolve" case in this
-  // function: an unresolved frame, not a failed request.
-  try {
-    const raw = await object.json();
-    return new TraceMap(raw as ConstructorParameters<typeof TraceMap>[0]);
-  } catch {
-    return null;
+  for (const { r2_object_key } of candidates) {
+    const object = await r2.get(r2_object_key);
+    if (!object) continue;
+    // issue #125 — a file that is not a source map must not fail the event. Both the JSON parse and
+    // the TraceMap constructor (missing `mappings`/`sources`) can throw.
+    try {
+      const raw = await object.json();
+      return new TraceMap(raw as ConstructorParameters<typeof TraceMap>[0]);
+    } catch {
+      continue;
+    }
   }
+  return null;
+}
+
+function withoutQuery(path: string): string {
+  return path.replace(/[?#].*$/, "");
 }

@@ -5,8 +5,7 @@ import { getDsnKey } from "./support/dsn-key.ts";
 import { CONTRACT_TEST_ACTOR, ensureContractTestActor } from "./support/seed-actor.ts";
 
 // Contract tests against a real vite preview — hand-crafted requests matching
-// contracts/release-management-api.md's confirmed wire format (research.md §8), not a real
-// sentry-cli binary dependency in CI (reserved for quickstart.md's manual validation step).
+// contracts/release-management-api.md's wire format. sentry-cli.spec.ts runs the real sentry-cli.
 
 test.beforeAll(async () => {
   await ensureContractTestActor();
@@ -428,4 +427,41 @@ test("'releases deploys new' persists a deploy row, surfaced via the internal re
   };
   expect(detailBody.deploys).toHaveLength(1);
   expect(detailBody.deploys[0].environment).toBe("production");
+});
+
+test("the paths with a project, which sentry-cli 2 uses, work for the token's own project only", async ({ request }) => {
+  const { token } = await generateApiToken(request);
+  const headers = { Authorization: `Bearer ${token}` };
+  const version = `contract-cli2-${crypto.randomUUID()}`;
+  const releases = "/api/0/projects/anyorg/1/releases/";
+
+  const create = await request.post(releases, { headers, data: { version, projects: ["1"] } });
+  expect(create.status()).toBe(201);
+  const dateReleased = new Date().toISOString();
+  const finalize = await request.put(`${releases}${version}/`, { headers, data: { dateReleased } });
+  expect(await finalize.json()).toMatchObject({ version, dateReleased });
+
+  const other = await request.put(`/api/0/projects/anyorg/2/releases/${version}/`, {
+    headers,
+    data: { dateReleased },
+  });
+  expect(other.status()).toBe(403);
+});
+
+test("uploads that name a new release at the same time all succeed", async ({ request }) => {
+  const { token } = await generateApiToken(request);
+  const path = `/api/0/projects/anyorg/1/releases/contract-race-${crypto.randomUUID()}/files/`;
+  const statuses = await Promise.all(
+    Array.from({ length: 8 }, async (_, i) => {
+      const upload = await request.post(path, {
+        headers: { Authorization: `Bearer ${token}` },
+        multipart: {
+          name: `~/${i}.js`,
+          file: { name: "map", mimeType: "application/json", buffer: Buffer.from("{}") },
+        },
+      });
+      return upload.status();
+    }),
+  );
+  expect(statuses).toEqual(Array(8).fill(201));
 });
