@@ -84,6 +84,8 @@ export async function resolveStackTrace(
       context_line: lines && lineOfFrame(lines, original.line, original.column),
       pre_context: undefined,
       post_context: undefined,
+      // To a browser SDK the whole bundle is the app (issue #246).
+      in_app: isLibrary(original.source) ? false : frame.in_app,
       resolved: true,
     });
   }
@@ -102,6 +104,10 @@ function mappedColumn(tracer: TraceMap, lineno: number, colno: number): number {
   // report the last "(". It has no mapping of its own: the one before it is the end of the function,
   // the one after it is the call.
   return !isMapped(column) && isMapped(column + 1) ? column + 1 : column;
+}
+
+function isLibrary(source: string): boolean {
+  return /(^|[\\/])node_modules[\\/]/.test(source);
 }
 
 function isIntegerFrom(min: number, value: unknown): value is number {

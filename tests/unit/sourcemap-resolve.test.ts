@@ -398,3 +398,22 @@ Deno.test("resolveStackTrace takes the name of a function from the call outside 
     ["countItems", 2, "  return cart.items.length;", undefined],
   ]);
 });
+
+Deno.test("resolveStackTrace marks frames in node_modules as library code (issue #246)", async () => {
+  const db = new FakeD1({
+    r2_object_key: "demo/1.0.0/abc",
+    minified_path_pattern: "app.min.js",
+  }) as unknown as D1Database;
+  const inApp = async (source: string, sent: boolean | undefined) => {
+    const map = { ...REAL_SOURCE_MAP, sources: [source] };
+    const r2 = new FakeR2(new Map([["demo/1.0.0/abc", map]])) as unknown as R2Bucket;
+    const frame = minifiedFrame({ in_app: sent });
+    return (await resolveStackTrace(db, r2, "demo", "1.0.0", [frame]))[0].in_app;
+  };
+  assertEquals(await inApp("../../node_modules/react-dom/client.js", true), false);
+  assertEquals(await inApp("node_modules/.deno/a@1/node_modules/a/b.js", undefined), false);
+  assertEquals(await inApp("webpack://app/./node_modules/a/b.js", true), false);
+  assertEquals(await inApp("../../src/node_modules.ts", true), true);
+  assertEquals(await inApp("../../src/app.ts", false), false);
+  assertEquals(await inApp("../../src/app.ts", undefined), undefined);
+});
