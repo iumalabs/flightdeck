@@ -5,11 +5,13 @@ or DSN key (research.md §4) — a control-plane mechanism in bearer-token form,
 clients. Path shapes match real `sentry-cli`/Sentry API exactly (research.md §1); `{org_slug}` is
 accepted but never validated (research.md §3).
 
+`tests/contract/sentry-cli.spec.ts` runs the real sentry-cli 3 against these endpoints (issue #232).
+
 ## `POST /api/0/organizations/{org_slug}/releases/`
 
 Creates a release. `sentry-cli releases new <version>`.
 
-**Request**: `{ "version": "string", "projects": ["string"], "ref": "string?", "url": "string?", "dateReleased": "string?" }`.
+**Request**: `{ "version": "string", "projects": ["string or number"], "ref": "string?", "url": "string?", "dateReleased": "string?" }`.
 `{org_slug}` is ignored; `projects` (slugs, matching FlightDeck's project `id`) is how the release
 is actually associated.
 
@@ -23,9 +25,10 @@ succeed. **Response `403`**: invalid/revoked token, or a project slug the token 
 
 ## `POST /api/0/projects/{org_slug}/{project_slug}/releases/{version}/files/`
 
-Uploads a source map. `sentry-cli releases files <version> upload-sourcemaps <path>`.
+Uploads one source map, for builds without sentry-cli. `name` is the JavaScript file that the map
+belongs to, such as `~/assets/index.js`. A map already stored under that name is replaced.
 
-**Request**: `multipart/form-data` — `file`, optional `name`/`dist`/`header`.
+**Request**: `multipart/form-data` — `file`, optional `name`.
 
 **Behavior**: writes into the SAME `source_maps`/`releases` tables Module 2's dashboard-facing
 upload endpoint (`worker/modules/projects/routes.ts`) already writes into — this is an additive
@@ -34,6 +37,24 @@ it doesn't exist yet, matching Module 2's own upload endpoint's existing behavio
 
 **Response `201`**: `{ "id": "string" }`. **Response `413`**: file exceeds the configured maximum
 size (reusing Module 2's existing limit).
+
+## Chunked upload (`sentry-cli sourcemaps upload --release <version> <path>`)
+
+sentry-cli packs the JavaScript files and maps into an artifact bundle, a zip file with a
+`manifest.json`, and sends it in chunks named by their SHA-1.
+
+1. `GET /api/0/organizations/{org_slug}/chunk-upload/`: chunk size (2 MiB), chunks per request (8),
+   and the URL for the chunks.
+2. `POST /api/0/organizations/{org_slug}/artifactbundle/assemble/` with
+   `{ "checksum", "chunks", "projects", "version" }`: `{ "state", "missingChunks", "detail" }`.
+   `not_found` lists the chunks to send.
+3. `POST /api/0/organizations/{org_slug}/chunk-upload/`: `multipart/form-data`, each chunk in a `file`
+   field with its checksum as the file name. `400` when a chunk does not match its checksum.
+4. The request of step 2 again: the bundle is read, and `state` is `ok` or `error` with a `detail`.
+
+Only the maps are stored, each under the name of the JavaScript file that refers to it. Limits: 32 MiB
+for a bundle, 5 MB for a map, 500 maps. A release is required; debug ids are not used. Chunks are
+deleted after a day.
 
 ## `PUT /api/0/organizations/{org_slug}/releases/{version}/`
 
@@ -55,7 +76,7 @@ again, not an error. The response reflects the release's ACTUAL current state af
 `dateReleased` of its own still correctly reports whatever `dateReleased` value the release already
 has.
 
-**Response `200`**: `{ "version": "string", "dateReleased": "string|null" }`.
+**Response `200`**: `{ "version": "string", "dateCreated": "string", "dateReleased": "string|null" }`.
 
 ## `POST .../deploys/` (`deploys new --release <v> -e <env>`)
 
@@ -63,7 +84,8 @@ Records a deploy of a release to an environment.
 
 **Request**: `{ "environment": "string", "dateFinished": "string?" }`.
 
-**Response `201`**: `{ "id": "string" }`.
+**Response `201`**: `{ "id": "string", "environment": "string", "name", "url", "dateStarted", "dateFinished" }`.
+`GET` on the same path lists the deploys (`deploys list`).
 
 ## `GET`/`DELETE` release list/retrieve/delete (`releases list` / `delete` / `propose-version`)
 

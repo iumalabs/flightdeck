@@ -49,22 +49,26 @@ GET  /api/version   → 200 {"version":"x.y.z","environment":"production"}`,
     id: "sourcemaps",
     title: "Source maps",
     body:
-      "Upload artifacts in CI, keyed by release, using the real, unmodified sentry-cli — no separate FlightDeck-specific CLI to install. Generate a sentry-cli API token from the project's Settings screen, then export it and point sentry-cli's own environment variables at FlightDeck.",
+      "Upload source maps in CI with sentry-cli 3, before the new version goes live: stack traces are translated when an error arrives, not later. Create a token under Settings → Integrations, and use the same release name as in your SDK. A map can be up to 5 MB. Without sentry-cli, send each map in a request of its own, under the name of its JavaScript file.",
     code: `export SENTRY_URL=https://flightdeck.iuma.dev
 export SENTRY_AUTH_TOKEN=<token from Settings → Integrations → sentry-cli tokens>
-export SENTRY_ORG=acme        # any value — accepted, not validated
+export SENTRY_ORG=any         # accepted, not checked
 export SENTRY_PROJECT=1       # your project id
 
-sentry-cli releases new web@$GIT_SHA
-sentry-cli releases files web@$GIT_SHA upload-sourcemaps ./dist
-sentry-cli releases finalize web@$GIT_SHA`,
+sentry-cli sourcemaps upload --release web@$VERSION ./dist
+sentry-cli releases finalize web@$VERSION
+
+# or, without sentry-cli
+curl --fail-with-body -H "Authorization: Bearer $SENTRY_AUTH_TOKEN" \\
+  -F "file=@dist/assets/index.js.map" -F "name=~/assets/index.js" \\
+  $SENTRY_URL/api/0/projects/any/$SENTRY_PROJECT/releases/web@$VERSION/files/`,
   },
   {
     id: "releases",
     title: "Releases & deploys",
     body:
       "Tell FlightDeck when a version reaches an environment with sentry-cli's own deploys command. Adoption, crash-free rate and regression detection all derive from release and session data ingested this way. Issues also carry regression detection tied to releases: resolving one from the dashboard marks it fixed as of a specific release, and the same underlying error reappearing in a later release reopens it automatically.",
-    code: `sentry-cli releases deploys web@$GIT_SHA new -e production`,
+    code: `sentry-cli deploys new --release web@$VERSION -e production`,
   },
   {
     id: "webhooks",

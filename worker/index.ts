@@ -23,6 +23,7 @@ import {
   releasesCliRoutes,
   releasesInternalRoutes,
 } from "./modules/releases/routes.ts";
+import { pruneOldChunks } from "./modules/releases/chunks.ts";
 import {
   pruneOldCheckRuns,
   pruneOldCrashedSessions,
@@ -184,6 +185,7 @@ export default {
         pruneOldFeedback(env.DB),
         pruneOldReleaseUsers(env.DB),
         pruneOldCrashedSessions(env.DB),
+        pruneOldChunks(env.SOURCE_MAPS),
       ]).then((outcomes) => {
         for (const outcome of outcomes) {
           if (outcome.status === "rejected") {
