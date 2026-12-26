@@ -21,14 +21,17 @@ export async function resolveOrCreateRelease(
     .first<ReleaseRow>();
   if (existing) return existing;
 
-  const id = crypto.randomUUID();
+  // Two requests can be the first to name a release at the same time.
   await db
-    .prepare(`INSERT INTO releases (id, project_id, version) VALUES (?1, ?2, ?3)`)
-    .bind(id, projectId, version)
+    .prepare(
+      `INSERT INTO releases (id, project_id, version) VALUES (?1, ?2, ?3)
+       ON CONFLICT (project_id, version) DO NOTHING`,
+    )
+    .bind(crypto.randomUUID(), projectId, version)
     .run();
   const created = await db
-    .prepare(`SELECT id, created_at FROM releases WHERE id = ?1`)
-    .bind(id)
+    .prepare(`SELECT id, created_at FROM releases WHERE project_id = ?1 AND version = ?2`)
+    .bind(projectId, version)
     .first<ReleaseRow>();
   return created!;
 }
