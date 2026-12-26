@@ -1,12 +1,26 @@
 // What the original source says about a stack frame, besides its position (issue #244).
 
 const MAX_LINE_LENGTH = 200;
+const LINES_AROUND = 5;
 
 /** The line of a frame. Of a very long one, such as in a generated file, the part from `column` on. */
 export function lineOfFrame(lines: string[], lineno: number, column: number): string | undefined {
   const line = lines[lineno - 1];
   if (line === undefined || line.length <= MAX_LINE_LENGTH) return line;
   return line.slice(column, column + MAX_LINE_LENGTH);
+}
+
+/** The lines before and after the one of a frame. */
+export function linesAroundFrame(
+  lines: string[],
+  lineno: number,
+): { pre_context: string[]; post_context: string[] } {
+  const cut = (from: number, to: number) =>
+    lines.slice(Math.max(from, 0), Math.max(to, 0)).map((line) => line.slice(0, MAX_LINE_LENGTH));
+  return {
+    pre_context: cut(lineno - 1 - LINES_AROUND, lineno - 1),
+    post_context: cut(lineno, lineno + LINES_AROUND),
+  };
 }
 
 /** The name of the function that is called at a position: "total" for `new Basket().items.total(1)`. */

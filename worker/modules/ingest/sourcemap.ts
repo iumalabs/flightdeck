@@ -5,7 +5,7 @@ import {
   traceSegment,
 } from "@jridgewell/trace-mapping";
 import { parseDebugId } from "../releases/debug-id.ts";
-import { calledName, functionName, lineOfFrame } from "./source-text.ts";
+import { calledName, functionName, lineOfFrame, linesAroundFrame } from "./source-text.ts";
 import type { DebugImage, StackFrame } from "./types.ts";
 
 // research.md §6 (specs/002-error-monitoring) — @jridgewell/trace-mapping's Workers-runtime
@@ -72,6 +72,8 @@ export async function resolveStackTrace(
     nextCalled = (lines && calledName(lines, original.line, original.column)) ??
       original.name ?? undefined;
 
+    // To a browser SDK the whole bundle is the app (issue #246).
+    const in_app = isLibrary(original.source) ? false : frame.in_app;
     resolved.push({
       ...frame,
       filename: original.source,
@@ -84,8 +86,9 @@ export async function resolveStackTrace(
       context_line: lines && lineOfFrame(lines, original.line, original.column),
       pre_context: undefined,
       post_context: undefined,
-      // To a browser SDK the whole bundle is the app (issue #246).
-      in_app: isLibrary(original.source) ? false : frame.in_app,
+      // Stored with every event, so only for the app itself.
+      ...(lines && in_app !== false && linesAroundFrame(lines, original.line)),
+      in_app,
       resolved: true,
     });
   }

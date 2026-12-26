@@ -394,8 +394,21 @@ Deno.test("resolveStackTrace takes the name of a function from the call outside 
     minifiedFrame({ function: "dg", pre_context: ["minified"] }),
   ]);
   assertEquals(resolved.map((f) => [f.function, f.lineno, f.context_line, f.pre_context]), [
-    [undefined, 4, "countItems({});", undefined],
-    ["countItems", 2, "  return cart.items.length;", undefined],
+    [undefined, 4, "countItems({});", [
+      "function countItems(cart) {",
+      "  return cart.items.length;",
+      "}",
+    ]],
+    ["countItems", 2, "  return cart.items.length;", ["function countItems(cart) {"]],
+  ]);
+  assertEquals(resolved[1].post_context, ["}", "countItems({});"]);
+
+  const [library] = await resolveStackTrace(db, r2, "demo", "1.0.0", [
+    minifiedFrame({ in_app: false, pre_context: ["minified"] }),
+  ]);
+  assertEquals([library.context_line, library.pre_context], [
+    "  return cart.items.length;",
+    undefined,
   ]);
 });
 
