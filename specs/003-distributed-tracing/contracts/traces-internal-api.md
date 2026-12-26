@@ -15,9 +15,14 @@ figures (research.md §7) computed over the trailing 24 hours.
   "operations": [
     { "name": "string", "op": "string|null", "p50Ms": 0, "p95Ms": 0, "count": 0,
       "latestTransactionId": "string" }
-  ]
+  ],
+  "releases": ["string"]
 }
 ```
+
+With `?release=<version>`, the figures cover everything stored of that release (30 days) instead of
+the trailing 24 hours, so that two releases can be compared (issue #231). `releases` lists the
+releases that stored transactions belong to, the newest first; it is empty when `limit` is given.
 
 `count` is the number of transactions contributing to that operation's percentile figures within
 the 24-hour window — an operation with zero transactions in the window is simply absent from the
@@ -42,6 +47,7 @@ cross-entity relationship section).
 {
   "id": "string", "traceId": "string", "name": "string", "op": "string|null",
   "durationMs": 0, "startedAt": "string", "startTimestamp": 0,
+  "release": { "version": "string", "id": "string|null" }, "environment": "string|null",
   "spans": [
     { "spanId": "string", "parentSpanId": "string|null", "op": "string",
       "description": "string|null", "startTimestamp": 0, "timestamp": 0, "status": "string|null" }
@@ -51,6 +57,10 @@ cross-entity relationship section).
   ]
 }
 ```
+
+`release` is `null` when the SDK did not send one. Its `id` is `null` when the release has
+no page: sessions and sentry-cli create releases, transactions do not, because regression detection
+depends on the order in which releases were created.
 
 `startTimestamp` (raw epoch seconds, the transaction's own root-span start) is included alongside
 the human-readable `startedAt` string specifically so `app/shell/TraceDetailScreen.tsx` can call

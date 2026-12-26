@@ -55,6 +55,8 @@ Deno.test("a root span becomes a transaction with the spans that arrive beside i
       timestamp: 100.75,
       status: "ok",
     }],
+    release: null,
+    environment: null,
   }]);
   assert(!JSON.stringify(messages).includes("someone@example.com"));
 });
@@ -147,4 +149,25 @@ Deno.test("the consumer stores a span batch under its own id, so a redelivery ad
   assert(runs[0].sql.includes("INSERT INTO span_batches"));
   assert(runs[0].sql.includes("ON CONFLICT(id) DO NOTHING"));
   assertEquals(runs[0].args.slice(1, 4), ["7", TRACE, "root"]);
+});
+
+Deno.test("a transaction takes its release and environment from the root span", () => {
+  const attributes = (release: unknown) => ({
+    "sentry.release": { value: release, type: "string" },
+    "sentry.environment": { value: "production", type: "string" },
+  });
+  const labels = (release: unknown) => {
+    const [message] = splitStreamedSpans("7", {
+      items: [
+        span("a", { attributes: { ...span("a").attributes, ...attributes("child") } }),
+        root({ attributes: attributes(release) }),
+      ],
+    }).messages;
+    assert(!("kind" in message));
+    return [message.release, message.environment];
+  };
+  assertEquals(labels("v1.2.3"), ["v1.2.3", "production"]);
+  assertEquals(labels(""), [null, "production"]);
+  assertEquals(labels("x".repeat(251)), [null, "production"]);
+  assertEquals(labels(7), [null, "production"]);
 });

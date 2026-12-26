@@ -5,6 +5,8 @@
 // transaction and would roll every message back together on one failure, contradicting research.md
 // §4's explicit per-message independence requirement.
 
+const MAX_LABEL_LENGTH = 250; // as in Sentry's protocol
+
 export interface QueuedTransaction {
   projectId: string;
   traceId: string;
@@ -14,6 +16,16 @@ export interface QueuedTransaction {
   startTimestamp: number;
   timestamp: number;
   spans: unknown[];
+  // Absent in messages queued by a version before 0.19.
+  release?: string | null;
+  environment?: string | null;
+}
+
+/** A release or environment name as the SDK sent it, or null when it is missing or unusable. */
+export function versionLabel(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 && value.length <= MAX_LABEL_LENGTH
+    ? value
+    : null;
 }
 
 // Spans that arrived without the root span of their segment (issue #225). `id` is assigned before
@@ -65,8 +77,8 @@ export async function handleTraceIngestBatch(
         .prepare(
           `INSERT INTO transactions
              (id, project_id, trace_id, sdk_event_id, name, op, duration_ms,
-              start_timestamp, started_at, spans_json, received_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime(?8, 'unixepoch'), ?9, datetime('now'))
+              start_timestamp, started_at, spans_json, received_at, release, environment)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, datetime(?8, 'unixepoch'), ?9, datetime('now'), ?10, ?11)
            ON CONFLICT(project_id, sdk_event_id) DO NOTHING`,
         )
         .bind(
@@ -79,6 +91,8 @@ export async function handleTraceIngestBatch(
           durationMs,
           t.startTimestamp,
           JSON.stringify(t.spans ?? []),
+          t.release ?? null,
+          t.environment ?? null,
         )
         .run();
 
