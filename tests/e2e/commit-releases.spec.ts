@@ -27,6 +27,12 @@ test("a release named after a commit is shown as a commit and links to GitHub", 
     `INSERT INTO events (id, issue_id, project_id, sdk_event_id, release, payload)
      VALUES ('${id}', '${id}', ${project}, '${id}', '${hash}', '{}')`,
   );
+  await executeSql(
+    `INSERT INTO transactions (id, project_id, trace_id, sdk_event_id, name, duration_ms,
+       start_timestamp, spans_json, started_at, release)
+     VALUES ('${id}', ${project}, '${id}', '${id}', 'GET /commit', 10, 0, '[]',
+       datetime('now', '-1 hour'), '${hash}')`,
+  );
 
   const token = await mintTestSession({
     sub: "e2e-commits",
@@ -58,6 +64,13 @@ test("a release named after a commit is shown as a commit and links to GitHub", 
   await open(`/issues/${id}`);
   await expect(page.getByLabel("Issue facts")).toContainText(`commit ${short}`);
   await expect(commitLink).toHaveAttribute("href", commitUrl);
+
+  await open("/traces");
+  await page.getByLabel("Release").selectOption({ label: `commit ${short}` });
+  await expect(page.getByLabel("Release")).toHaveValue(hash);
+  await page.getByRole("row").filter({ hasText: "GET /commit" }).getByRole("link").click();
+  await page.getByRole("link", { name: `commit ${short}` }).click();
+  await expect(page.getByRole("heading", { name: `commit ${short}` })).toBeVisible();
 
   await open("/setup");
   await expect(page.getByLabel("Setup code", { exact: true })).toContainText('release: "1.0.0"');

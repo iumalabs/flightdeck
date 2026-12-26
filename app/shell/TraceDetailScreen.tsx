@@ -10,6 +10,7 @@ import { LogList } from "./LogLine.tsx";
 import type { LogRecord } from "./LogLine.tsx";
 import { pathFor } from "./paths.ts";
 import { timeAxis } from "./time-axis.ts";
+import { ReleaseName } from "./ReleaseName.tsx";
 
 interface TransactionDetail {
   id: string;
@@ -72,10 +73,14 @@ function TraceBody({ trace }: { trace: TransactionDetail }) {
                 {" "}· Release {trace.release.id
                   ? (
                     <Link href={pathFor("releases", trace.release.id)} className="fd-mono">
-                      {trace.release.version}
+                      <ReleaseName version={trace.release.version} />
                     </Link>
                   )
-                  : <span className="fd-mono">{trace.release.version}</span>}
+                  : (
+                    <span className="fd-mono">
+                      <ReleaseName version={trace.release.version} />
+                    </span>
+                  )}
               </>
             )}
             {trace.environment && <>{" "}· {trace.environment}</>}
