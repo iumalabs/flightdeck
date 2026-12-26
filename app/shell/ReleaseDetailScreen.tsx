@@ -3,12 +3,15 @@ import { Link } from "../lib/navigation.tsx";
 import { formatPercent } from "../lib/format.ts";
 import { PageHeader, Section, TimeAgo } from "../ui/ui.tsx";
 import { DetailPage } from "./DetailPage.tsx";
+import { ReleaseName } from "./ReleaseName.tsx";
 import { pathFor } from "./paths.ts";
 
 interface ReleaseDetail {
   id: string;
   version: string;
+  firstSeen: string;
   dateReleased: string | null;
+  repositoryUrl: string | null;
   environments: {
     environment: string;
     adoptionPercent: number;
@@ -37,14 +40,18 @@ function ReleaseBody({ release }: { release: ReleaseDetail }) {
   return (
     <>
       <PageHeader
-        title={release.version}
+        title={<ReleaseName version={release.version} repositoryUrl={release.repositoryUrl} />}
         subtitle={release.dateReleased
           ? (
             <>
               Released <TimeAgo value={release.dateReleased} />
             </>
           )
-          : "Not finalized"}
+          : (
+            <>
+              First seen <TimeAgo value={release.firstSeen} />, not finalized
+            </>
+          )}
       />
 
       {release.regressedIssues.length > 0 && (

@@ -13,7 +13,7 @@ Returns the current project's releases, most-recently-created first.
 ```json
 {
   "releases": [
-    { "id": "string", "version": "string", "dateReleased": "string|null",
+    { "id": "string", "version": "string", "firstSeen": "string", "dateReleased": "string|null",
       "adoptionPercent": 0, "crashFreeSessionRate": 0, "crashFreeUserRate": 0,
       "deployCount": 0 }
   ]
@@ -25,6 +25,9 @@ shows an honest "no data yet" state, when `release_health` has no rows for that 
 FR-006, Acceptance Scenario 2) — a real absence of data must never render as a misleadingly precise
 number.
 
+`version` is the exact value the SDK sent. The dashboard shows a version that is only a commit hash as
+"commit 75363e8" (issue #227).
+
 ## `GET /api/internal/releases/{id}`
 
 Returns one release's full detail.
@@ -32,7 +35,8 @@ Returns one release's full detail.
 **Response `200`**:
 ```json
 {
-  "id": "string", "version": "string", "dateReleased": "string|null",
+  "id": "string", "version": "string", "firstSeen": "string", "dateReleased": "string|null",
+  "repositoryUrl": "string|null",
   "environments": [
     { "environment": "string", "adoptionPercent": 0, "crashFreeSessionRate": 0,
       "crashFreeUserRate": 0 }

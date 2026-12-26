@@ -4,6 +4,7 @@ import type { SessionIdentity } from "../../auth/session.ts";
 import type { StackFrame } from "../ingest/types.ts";
 import { deriveCulpritFrame } from "../ingest/fingerprint.ts";
 import { resolveOrCreateRelease } from "../ingest/release-lookup.ts";
+import { repositoryUrl } from "../releases/commit-name.ts";
 import { lookupSuspectCommit } from "../github/suspect-commit.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
 import { listEvents, loadEvent, shapeEvent } from "./events.ts";
@@ -154,6 +155,7 @@ issuesRoutes.get("/:id", async (c) => {
     // retained).
     environment: latest?.environment ?? null,
     release: latest?.release ?? null,
+    repositoryUrl: await repositoryUrl(c.env.DB, issue.project_id),
     latestEventAt: latest?.receivedAt ?? null,
     trend: await loadIssueTrend(c.env.DB, id),
     status: issue.status,

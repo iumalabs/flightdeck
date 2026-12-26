@@ -21,6 +21,7 @@ import { formatValue, StackTrace } from "./StackTrace.tsx";
 import { EventBar, EventHistory } from "./IssueEvents.tsx";
 import type { Breadcrumb, EventDetails, IssueEvent } from "./IssueEvents.tsx";
 import { Link } from "../lib/navigation.tsx";
+import { ReleaseName } from "./ReleaseName.tsx";
 import { pathFor } from "./paths.ts";
 import { DetailPage } from "./DetailPage.tsx";
 import { TraceButton } from "./TraceButton.tsx";
@@ -43,6 +44,7 @@ interface IssueDetail {
   traceId: string | null;
   environment: string | null;
   release: string | null;
+  repositoryUrl: string | null;
   trend: TrendPoint[];
   status: string;
   regressed: boolean;
@@ -328,7 +330,12 @@ function IssueBody(
                 ["Last seen", <TimeAgo key="last" value={issue.lastSeen} />],
                 ["First seen", <TimeAgo key="first" value={issue.firstSeen} />],
                 ["Environment", shown?.environment],
-                ["Release", shown?.release],
+                [
+                  "Release",
+                  shown?.release && (
+                    <ReleaseName version={shown.release} repositoryUrl={issue.repositoryUrl} />
+                  ),
+                ],
               ]}
             />
           </div>

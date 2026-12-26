@@ -104,3 +104,13 @@ Deno.test("sign-in returns only to app pages on this origin", () => {
     ]
   ) assertEquals(safeNextPath(bad), "/web-app/");
 });
+
+Deno.test("an alert says that its release is a commit", async () => {
+  const t = makeEnv(() => Response.json({ ok: true, result: {} }));
+  try {
+    await notifyIssue(t.env, "1", { ...ALERT, release: "75363e8" });
+    assertStringIncludes(t.sent[0].text, "commit 75363e8");
+  } finally {
+    t.restore();
+  }
+});

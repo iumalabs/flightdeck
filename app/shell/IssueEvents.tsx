@@ -4,6 +4,7 @@ import type { ApiFailure } from "../lib/use-api.ts";
 import { formatAbsolute } from "../lib/format.ts";
 import { Link } from "../lib/navigation.tsx";
 import { Badge, Button, LoadError, Loading, Section, TimeAgo } from "../ui/ui.tsx";
+import { ReleaseName } from "./ReleaseName.tsx";
 import { eventPath, pathFor } from "./paths.ts";
 import type { StackFrame } from "./StackTrace.tsx";
 
@@ -140,7 +141,7 @@ export function EventHistory(
                   </td>
                   <td data-label="Environment">{event.environment ?? "–"}</td>
                   <td data-label="Release" style={{ overflowWrap: "anywhere" }}>
-                    {event.release ?? "–"}
+                    {event.release ? <ReleaseName version={event.release} /> : "–"}
                   </td>
                 </tr>
               ))}

@@ -22,6 +22,7 @@ const GUIDES: Record<Platform, Guide> = {
 Sentry.init({
   dsn: "${dsn}",
   environment: "production",
+  release: "1.0.0", // the version of your app
   tracesSampleRate: 0.2,
 });`,
     test: `setTimeout(() => {
@@ -37,6 +38,7 @@ Sentry.init({
 Sentry.init({
   dsn: "${dsn}",
   environment: "production",
+  release: "1.0.0", // the version of your app
   tracesSampleRate: 0.2,
 });`,
     test: `setTimeout(() => {
@@ -53,6 +55,7 @@ import * as Sentry from "@sentry/node";
 Sentry.init({
   dsn: "${dsn}",
   environment: "production",
+  release: "1.0.0", // the version of your app
   tracesSampleRate: 0.2,
 });`,
     test: `Sentry.captureException(new Error("FlightDeck test error"));`,
@@ -68,6 +71,7 @@ export default Sentry.withSentry(
   () => ({
     dsn: "${dsn}",
     environment: "production",
+    release: "1.0.0", // the version of your app
     tracesSampleRate: 0.2,
   }),
   {
@@ -88,6 +92,7 @@ throw new Error("FlightDeck test error");`,
 sentry_sdk.init(
     dsn="${dsn}",
     environment="production",
+    release="1.0.0",  # the version of your app
     traces_sample_rate=0.2,
 )`,
     test: `sentry_sdk.capture_exception(Exception("FlightDeck test error"))`,
@@ -146,6 +151,11 @@ export function InstallSdkScreen({ project }: InstallSdkScreenProps) {
       </Section>
       <Section title="2. Initialize it when your app starts">
         <CopyBlock key={`${platform}-setup`} code={guide.setup(project.dsn)} label="Setup code" />
+        <p className="fd-muted">
+          Set <code className="fd-mono">release</code>{" "}
+          in every build, for example from your package.json or a git tag. It names the release in
+          FlightDeck, so a version such as 1.23.1 reads better than a commit hash.
+        </p>
       </Section>
       <Section title="3. Send a test error">
         <CopyBlock key={`${platform}-test`} code={guide.test} label="Test code" />

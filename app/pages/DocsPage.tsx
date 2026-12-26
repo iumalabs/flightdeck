@@ -25,7 +25,7 @@ const DOC_SECTIONS: DocSection[] = [
 Sentry.init({
   dsn: 'https://a91f3ce4c1@flightdeck.iuma.dev/12',
   environment: 'production',
-  release: process.env.GIT_SHA,
+  release: process.env.APP_VERSION, // for example 1.23.1
   tracesSampleRate: 0.2,
 });`,
   },

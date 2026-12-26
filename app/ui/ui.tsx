@@ -39,7 +39,7 @@ export function LevelBadge({ level }: { level: string }) {
 }
 
 export function PageHeader(
-  { title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode },
+  { title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode },
 ) {
   return (
     <header className="fd-page-header">
