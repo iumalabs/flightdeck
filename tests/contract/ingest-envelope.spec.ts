@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { Buffer } from "node:buffer";
 import { getDsnKey } from "./support/dsn-key.ts";
+import { executeSql } from "../support/d1.ts";
 // Playwright's own storageState/session fixture isn't wired for this contract-test project — reuse
 // the same hand-rolled test-session minting Module 1's e2e tests already established (same pattern
 // as trace-ingest.spec.ts / log-ingest.spec.ts).
@@ -271,6 +272,25 @@ test("ingest answers cross-origin browsers, control-plane routes do not", async 
 
   const internal = await request.get("/api/internal/v1/me", { headers });
   expect(internal.headers()["access-control-allow-origin"]).toBeUndefined();
+});
+
+test("items of an unknown type are accepted, and the event next to them is stored", async ({ request }) => {
+  const dsnKey = await getDsnKey();
+  const eventId = crypto.randomUUID();
+  const body = [
+    "{}",
+    `{"type":"span"}`,
+    JSON.stringify({ items: [] }),
+    `{"type":"event"}`,
+    JSON.stringify({ event_id: eventId, message: "beside a span" }),
+  ].join("\n");
+  const res = await request.post(`/api/${DEMO_PROJECT_ID}/envelope/?sentry_key=${dsnKey}`, {
+    data: body,
+  });
+  expect(res.status()).toBe(200);
+  expect(await executeSql(`SELECT COUNT(*) FROM events WHERE sdk_event_id = '${eventId}'`)).toEqual(
+    [[1]],
+  );
 });
 
 test("malformed items are dropped without failing the envelope", async ({ request }) => {

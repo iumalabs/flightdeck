@@ -3,6 +3,7 @@ import {
   isEventItem,
   parseEnvelope,
   parseEventPayload,
+  skippedItemTypes,
 } from "../../worker/modules/ingest/envelope.ts";
 
 function bytesOf(text: string): Uint8Array {
@@ -70,4 +71,24 @@ Deno.test("parseEnvelope rejects an item length that would not move the cursor f
   for (const length of [-30, -1, 0.5]) {
     assertEquals(parseEnvelope(bytesOf(`{}\n{"type":"event","length":${length}}\n{}`)), null);
   }
+});
+
+Deno.test("skippedItemTypes names each unhandled type once and never repeats client input", () => {
+  const items = (...types: unknown[]) =>
+    types.map((type) => ({ header: { type }, payload: new Uint8Array() }));
+
+  assertEquals(
+    skippedItemTypes(
+      items("event", "transaction", "log", "session", "sessions", "feedback", "client_report"),
+    ),
+    [],
+  );
+  assertEquals(skippedItemTypes(items("event", "span", "span", "replay_event")), [
+    "span",
+    "replay_event",
+  ]);
+  assertEquals(
+    skippedItemTypes(items("user@example.com", "line\nbreak", "a".repeat(33), 7, undefined)),
+    ["(unrecognized)"],
+  );
 });
