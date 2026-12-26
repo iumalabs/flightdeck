@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { sessionAuth } from "../../auth/session.ts";
 import type { SessionIdentity } from "../../auth/session.ts";
-import { summarizeOperations } from "../ingest/percentiles.ts";
+import { summarizeOperations, transactionReleases } from "../ingest/percentiles.ts";
 import { mergeSpans } from "../ingest/streamed-spans.ts";
 import { extractMatchingLines } from "../logs/extract.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
@@ -19,20 +19,25 @@ tracesRoutes.use("*", sessionAuth);
 
 // contracts/traces-internal-api.md's GET /api/internal/traces — grouped by operation name, with
 // on-demand p50/p95 (research.md §7) over the trailing 24h window; an operation with zero
-// transactions in that window is simply absent, not shown with zeroed figures.
+// transactions in that window is simply absent, not shown with zeroed figures. `release` replaces the
+// window with everything stored of that release, so that two releases can be compared.
 tracesRoutes.get("/", async (c) => {
   // scoped by project_id (specs/008-multi-project-support) since data-model.md's indexes are
   // keyed on (project_id, name, started_at).
   const project = await resolveRequestedProject(c.env.DB, c.req.query("project") ?? null);
-  if (!project) return c.json({ operations: [] });
+  if (!project) return c.json({ operations: [], releases: [] });
 
-  const limit = Number(c.req.query("limit"));
-  const operations = await summarizeOperations(
-    c.env.DB,
-    project.id,
-    Number.isInteger(limit) && limit > 0 ? limit : null,
-  );
-  return c.json({ operations });
+  const requested = Number(c.req.query("limit"));
+  const limit = Number.isInteger(requested) && requested > 0 ? requested : null;
+  const [operations, releases] = await Promise.all([
+    summarizeOperations(c.env.DB, project.id, {
+      limit,
+      release: c.req.query("release") || null,
+    }),
+    // The overview asks for a few operations again and again, and has no filter.
+    limit ? [] : transactionReleases(c.env.DB, project.id),
+  ]);
+  return c.json({ operations, releases });
 });
 
 // contracts/traces-internal-api.md's addition — GET /api/internal/traces/by-trace-id/{traceId},
@@ -67,6 +72,9 @@ interface TransactionRow {
   start_timestamp: number;
   started_at: string;
   spans_json: string;
+  release: string | null;
+  release_id: string | null;
+  environment: string | null;
 }
 
 interface LinkedErrorRow {
@@ -86,8 +94,11 @@ tracesRoutes.get("/:id", async (c) => {
 
   const transaction = await c.env.DB
     .prepare(
-      `SELECT id, project_id, trace_id, sdk_event_id, name, op, duration_ms, start_timestamp, started_at, spans_json
-       FROM transactions WHERE id = ?1 AND project_id = ?2`,
+      `SELECT id, project_id, trace_id, sdk_event_id, name, op, duration_ms, start_timestamp, started_at, spans_json,
+              release, environment,
+              (SELECT r.id FROM releases r
+               WHERE r.project_id = t.project_id AND r.version = t.release) AS release_id
+       FROM transactions t WHERE id = ?1 AND project_id = ?2`,
     )
     .bind(id, project.id)
     .first<TransactionRow>();
@@ -145,6 +156,12 @@ tracesRoutes.get("/:id", async (c) => {
     durationMs: transaction.duration_ms,
     startedAt: transaction.started_at,
     startTimestamp: transaction.start_timestamp,
+    // Without an id, the release has no page: a transaction does not create one.
+    release: transaction.release && {
+      version: transaction.release,
+      id: transaction.release_id,
+    },
+    environment: transaction.environment,
     spans: spans.map((span) => ({
       spanId: span.span_id,
       parentSpanId: span.parent_span_id ?? null,

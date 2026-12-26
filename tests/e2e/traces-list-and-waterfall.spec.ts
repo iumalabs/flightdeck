@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { mintTestSession } from "./support/session.ts";
+import { executeSql } from "../support/d1.ts";
 import { getDsnKey } from "../contract/support/dsn-key.ts";
 
 // spec.md User Story 1 (transactions + waterfall) and User Story 3 (trace<->error cross-linking),
@@ -223,6 +224,54 @@ test("traces list sort controls reorder operations by each field and direction",
   // p50: switching field re-sorts back to duration order (descending default).
   await page.getByRole("button", { name: /^p50/ }).click();
   await expect.poll(visibleOrder).toEqual([names.beta, names.gamma, names.alpha]);
+
+  await context.close();
+});
+
+test("the traces list can be limited to one release, which the trace links to", async ({ browser, baseURL }) => {
+  const run = crypto.randomUUID().slice(0, 8);
+  const [first, second] = [`e2e-${run}-v1`, `e2e-${run}-v2`];
+  const operation = `e2e-release-${run}`;
+  const row = (id: string, release: string, duration: number, age: string) =>
+    `('${run}-${id}', 1, '${run}-${id}', '${run}-${id}', '${operation}', ${duration}, 0, '[]',
+      datetime('now', '${age}'), '${release}', 'production')`;
+  await executeSql(
+    `INSERT INTO transactions (id, project_id, trace_id, sdk_event_id, name, duration_ms,
+       start_timestamp, spans_json, started_at, release, environment)
+     VALUES ${row("a", first, 120, "-5 days")}, ${row("b", second, 480, "-1 hour")}`,
+  );
+  await executeSql(
+    `INSERT INTO releases (id, project_id, version) VALUES ('${run}', 1, '${first}')`,
+  );
+
+  const token = await mintTestSession({
+    sub: "e2e-traces-release",
+    email: "traces-release@example.com",
+    role: "member",
+  });
+  const context = await browser.newContext();
+  await context.addCookies([{ name: "fd_session", value: token, url: baseURL!, sameSite: "Lax" }]);
+  const page = await context.newPage();
+  await page.goto("/web-app/traces");
+
+  const item = page.getByRole("row").filter({ hasText: operation });
+  await expect(item).toContainText("480 ms");
+  await expect(page.getByText("in the last 24 hours")).toBeVisible();
+
+  // The older release has no traces of the last day.
+  await page.getByLabel("Release").selectOption(first);
+  await expect(item).toContainText("120 ms");
+  await expect(page.getByText("in the last 30 days of this release")).toBeVisible();
+
+  await item.getByRole("link").click();
+  await expect(page.getByText("production")).toBeVisible();
+  // The choice survives going to a trace and back.
+  await page.goBack();
+  await expect(page.getByLabel("Release")).toHaveValue(first);
+  await item.getByRole("link").click();
+  await page.getByRole("link", { name: first }).click();
+  await expect(page).toHaveURL(new RegExp(`/web-app/releases/${run}$`));
+  await expect(page.getByRole("heading", { name: first })).toBeVisible();
 
   await context.close();
 });

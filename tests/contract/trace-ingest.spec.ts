@@ -63,6 +63,7 @@ async function pollForTransaction(
 
 // Playwright's own storageState/session fixture isn't wired for this contract-test project — reuse
 // the same hand-rolled test-session minting Module 1's e2e tests already established.
+import { executeSql } from "../support/d1.ts";
 import { mintTestSession } from "../e2e/support/session.ts";
 
 let cachedCookie: string | null = null;
@@ -282,4 +283,74 @@ test("streamed spans from several envelopes become one trace, whatever order the
     expect(trace.spans.map((s: { spanId: string }) => s.spanId))
       .toEqual([parentId, childId, siblingId]);
   }).toPass({ timeout: 15_000 });
+});
+
+test("a transaction keeps its release and environment, from both formats", async ({ request }) => {
+  const dsnKey = await getDsnKey();
+  const hex = (length: number) => crypto.randomUUID().replace(/-/g, "").slice(0, length);
+  const [knownRelease, newRelease] = [`tx-known-${hex(8)}`, `tx-new-${hex(8)}`];
+  const send = async (data: string) => {
+    const res = await request.post(`/api/${DEMO_PROJECT_ID}/envelope/?sentry_key=${dsnKey}`, {
+      data,
+    });
+    expect(res.status()).toBe(200);
+  };
+
+  // A session creates its release.
+  const session = {
+    sid: crypto.randomUUID(),
+    init: true,
+    status: "ok",
+    errors: 0,
+    started: new Date().toISOString(),
+    attrs: { release: knownRelease },
+  };
+  await send(`{}\n{"type":"session"}\n${JSON.stringify(session)}`);
+  const [transactionTrace, spanTrace] = [hex(32), hex(32)];
+  const start = Date.now() / 1000 - 5;
+  const item = {
+    event_id: hex(32),
+    type: "transaction",
+    transaction: `GET /${knownRelease}`,
+    start_timestamp: start,
+    timestamp: start + 0.2,
+    release: knownRelease,
+    environment: "staging",
+    contexts: { trace: { trace_id: transactionTrace, span_id: hex(16) } },
+  };
+  await send(`{}\n{"type":"transaction"}\n${JSON.stringify(item)}`);
+  await send(buildSpanEnvelope([{
+    trace_id: spanTrace,
+    span_id: hex(16),
+    name: `GET /${newRelease}`,
+    start_timestamp: start,
+    end_timestamp: start + 0.4,
+    status: "ok",
+    is_segment: true,
+    attributes: {
+      "sentry.release": { value: newRelease, type: "string" },
+      "sentry.environment": { value: "production", type: "string" },
+    },
+  }]));
+
+  const headers = { Cookie: await sessionCookieHeader() };
+  const detail = async (traceId: string) => {
+    const id = await pollForTransaction(request, traceId);
+    return await (await request.get(`/api/internal/v1/traces/${id}`, { headers })).json();
+  };
+  expect(await detail(transactionTrace)).toMatchObject({
+    release: { version: knownRelease, id: expect.any(String) },
+    environment: "staging",
+  });
+  expect(await detail(spanTrace)).toMatchObject({
+    release: { version: newRelease, id: null },
+    environment: "production",
+  });
+  expect(await executeSql(`SELECT id FROM releases WHERE version = '${newRelease}'`)).toEqual([]);
+
+  const list = await (await request.get(`/api/internal/v1/traces?release=${newRelease}`, {
+    headers,
+  })).json();
+  expect(list.operations.map((o: { name: string }) => o.name)).toEqual([`GET /${newRelease}`]);
+  expect(list.releases).toEqual(expect.arrayContaining([knownRelease, newRelease]));
 });

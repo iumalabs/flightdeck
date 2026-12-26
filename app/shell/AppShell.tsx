@@ -185,7 +185,7 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
       case "traces":
         return detailId
           ? <TraceDetailScreen transactionId={detailId} projectId={projectId} />
-          : <TracesScreen projectId={projectId} />;
+          : <TracesScreen key={projectId} projectId={projectId} />;
       case "logs":
         return <LogsScreen projectId={projectId} onViewTrace={openTrace} />;
       case "releases":

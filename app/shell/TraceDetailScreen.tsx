@@ -19,6 +19,8 @@ interface TransactionDetail {
   durationMs: number;
   startedAt: string;
   startTimestamp: number;
+  release: { version: string; id: string | null } | null;
+  environment: string | null;
   spans: RawSpan[];
   linkedErrors: { issueId: string; title: string; level: string }[];
   logs: LogRecord[];
@@ -65,6 +67,18 @@ function TraceBody({ trace }: { trace: TransactionDetail }) {
           <>
             {trace.op && <span className="fd-mono">{trace.op} ·</span>}{" "}
             {formatDuration(trace.durationMs)} · <TimeAgo value={trace.startedAt} />
+            {trace.release && (
+              <>
+                {" "}· Release {trace.release.id
+                  ? (
+                    <Link href={pathFor("releases", trace.release.id)} className="fd-mono">
+                      {trace.release.version}
+                    </Link>
+                  )
+                  : <span className="fd-mono">{trace.release.version}</span>}
+              </>
+            )}
+            {trace.environment && <>{" "}· {trace.environment}</>}
           </>
         }
       />

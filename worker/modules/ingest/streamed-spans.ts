@@ -1,5 +1,5 @@
 import { scrub } from "./scrub.ts";
-import type { QueuedSpanBatch, QueuedTransaction } from "./trace-consumer.ts";
+import { type QueuedSpanBatch, type QueuedTransaction, versionLabel } from "./trace-consumer.ts";
 
 // Streamed spans (issue #225), the default of Sentry SDK 11. An envelope holds a batch of finished
 // spans instead of a whole transaction. The root span of a segment, `is_segment`, is what used to be
@@ -39,6 +39,8 @@ interface Segment {
   traceId: string;
   id: string;
   root: StoredSpan | null;
+  release: string | null;
+  environment: string | null;
   spans: StoredSpan[];
 }
 
@@ -111,11 +113,21 @@ export function splitStreamedSpans(
         dropped += 1;
         continue;
       }
-      segment = { traceId: raw.trace_id, id: segmentId, root: null, spans: [] };
+      segment = {
+        traceId: raw.trace_id,
+        id: segmentId,
+        root: null,
+        release: null,
+        environment: null,
+        spans: [],
+      };
       segments.set(key, segment);
     }
-    if (raw.is_segment === true) segment.root = span;
-    else segment.spans.push(span);
+    if (raw.is_segment === true) {
+      segment.root = span;
+      segment.release = versionLabel(attribute(raw, "sentry.release"));
+      segment.environment = versionLabel(attribute(raw, "sentry.environment"));
+    } else segment.spans.push(span);
   }
 
   const messages = [...segments.values()].flatMap((segment) => toMessages(projectId, segment));
@@ -124,7 +136,7 @@ export function splitStreamedSpans(
 
 function toMessages(
   projectId: string,
-  { traceId, id, root, spans }: Segment,
+  { traceId, id, root, release, environment, spans }: Segment,
 ): (QueuedTransaction | QueuedSpanBatch)[] {
   if (root && MEASUREMENT_OP.test(root.op ?? "")) return [];
 
@@ -140,6 +152,8 @@ function toMessages(
       startTimestamp: root.start_timestamp,
       timestamp: root.timestamp,
       spans: chunks.shift() ?? [],
+      release,
+      environment,
     });
   }
   for (const chunk of chunks) {

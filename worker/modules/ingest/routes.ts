@@ -33,7 +33,7 @@ import type { TelegramEnv } from "../alerts/telegram.ts";
 import { insertWidgetFeedback } from "../feedback/ingest.ts";
 import type { EventPayload } from "./types.ts";
 import { splitStreamedSpans } from "./streamed-spans.ts";
-import type { QueuedSpanBatch, QueuedTransaction } from "./trace-consumer.ts";
+import { type QueuedSpanBatch, type QueuedTransaction, versionLabel } from "./trace-consumer.ts";
 import type { QueuedLogBatch, RawLogRecord } from "./log-consumer.ts";
 import { normalizeRecord } from "./log-consumer.ts";
 import type { RateLimiter } from "../../durable-objects/rate-limiter.ts";
@@ -65,6 +65,8 @@ interface TransactionPayload {
   transaction?: string;
   contexts?: { trace?: { trace_id?: string; op?: string } };
   spans?: unknown[];
+  release?: string;
+  environment?: string;
 }
 
 // "feedback" item shape (specs/007-user-feedback contracts/feedback-ingest-api.md) — event-based,
@@ -347,6 +349,8 @@ async function processItem(
       startTimestamp: transaction.start_timestamp,
       timestamp: transaction.timestamp,
       spans: scrub(transaction.spans ?? []),
+      release: versionLabel(transaction.release),
+      environment: versionLabel(transaction.environment),
     };
     const serializedBytes = new TextEncoder().encode(JSON.stringify(queued)).length;
     if (serializedBytes > MAX_QUEUE_MESSAGE_BYTES) {
