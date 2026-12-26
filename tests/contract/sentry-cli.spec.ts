@@ -61,11 +61,24 @@ async function makeBuild(files: Record<string, string>): Promise<string> {
   return dir;
 }
 
-async function sendError(request: APIRequestContext, release: string, file: string) {
+async function sendError(
+  request: APIRequestContext,
+  release: string | undefined,
+  file: string,
+  debugId?: string,
+) {
   const eventId = crypto.randomUUID().replaceAll("-", "");
   const event = {
     event_id: eventId,
     release,
+    // As @sentry/core sends it.
+    debug_meta: debugId && {
+      images: [{
+        type: "sourcemap",
+        code_file: `https://app.example.com/assets/${file}`,
+        debug_id: debugId,
+      }],
+    },
     exception: {
       values: [{
         type: "Error",
@@ -159,14 +172,51 @@ test("sourcemaps upload explains why it failed", async ({ baseURL }) => {
   expect(await upload({ "a.js": MINIFIED, "a.js.map": sourceMap("a", "x".repeat(5_000_001)) }))
     .toContain("~/assets/a.js.map is larger than 5 MB");
 
-  // With debug ids, sentry-cli itself does not require a release.
-  const injected = await makeBuild({ "a.js": MINIFIED, "a.js.map": sourceMap("a") });
-  expect((await sentryCli(baseURL!, ["sourcemaps", "inject", injected])).code).toBe(0);
-  const withoutRelease = await sentryCli(baseURL!, ["sourcemaps", "upload", injected]);
-  expect(withoutRelease.code).not.toBe(0);
-  expect(withoutRelease.output).toContain("Name the release with --release");
-  const withRelease = ["sourcemaps", "upload", "--release", version, injected];
+  // Without a release and any debug id, sentry-cli itself refuses. Here only the map has none.
+  const withId = `${MINIFIED}//# debugId=${crypto.randomUUID()}\n`;
+  expect(await upload({ "a.js": withId, "a.css": "a{}", "a.css.map": sourceMap("a") }, []))
+    .toContain("The source maps have no debug ids");
+});
+
+test("injected debug ids find the map without a release", async ({ request, baseURL }) => {
+  const id = crypto.randomUUID();
+  // The debug id depends on the contents, so they differ from every other run.
+  const build = async (name: string) => {
+    const dir = await makeBuild({
+      "app.js": `/*${id} ${name}*/${MINIFIED}`,
+      "app.js.map": sourceMap(name),
+      "app.css": "a{}",
+      "app.css.map": sourceMap("css"),
+    });
+    expect((await sentryCli(baseURL!, ["sourcemaps", "inject", dir])).code).toBe(0);
+    const [, debugId] = (await Deno.readTextFile(`${dir}/assets/app.js`)).match(
+      /debugId=([0-9a-f-]{36})/,
+    )!;
+    return { dir, debugId };
+  };
+  const [first, second] = [await build("first"), await build("second")];
+  for (const { dir } of [first, second, second]) {
+    const upload = await sentryCli(baseURL!, ["sourcemaps", "upload", dir]);
+    expect(upload.code, upload.output).toBe(0);
+  }
+  const rows = await executeSql(
+    `SELECT debug_id, release_id FROM source_maps
+     WHERE debug_id IN ('${first.debugId}', '${second.debugId}') ORDER BY rowid`,
+  );
+  expect(rows).toEqual([[first.debugId, null], [second.debugId, null]]);
+
+  // Both builds have a file of the same name. The file may be served from another path.
+  expect(await sendError(request, undefined, "moved.js", first.debugId))
+    .toMatchObject({ resolved: true, function: "first" });
+  expect((await sendError(request, "unknown", "app.js", second.debugId)).function).toBe("second");
+  expect((await sendError(request, undefined, "app.js")).resolved).toBe(false);
+
+  // With a release, both ways work.
+  const version = `cli-injected-${id}`;
+  const withRelease = ["sourcemaps", "upload", "--release", version, first.dir];
   expect((await sentryCli(baseURL!, withRelease)).code).toBe(0);
+  expect((await sendError(request, version, "app.js")).function).toBe("first");
+  expect((await sendError(request, undefined, "app.js", first.debugId)).function).toBe("first");
 });
 
 test("releases new, finalize, set-commits, list and deploys new succeed", async ({ baseURL }) => {

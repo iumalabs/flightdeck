@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import { resolveStackTrace } from "../../worker/modules/ingest/sourcemap.ts";
-import type { StackFrame } from "../../worker/modules/ingest/types.ts";
+import type { DebugImage, StackFrame } from "../../worker/modules/ingest/types.ts";
 
 // A real, hand-constructed Source Map v3 fixture (research.md §6's spike requirement) —
 // mappings "AAAAA;GACE" decodes to two segments:
@@ -274,4 +274,44 @@ Deno.test("resolveStackTrace matches a `~/`-prefixed artifact against a bare (no
   );
 
   assertEquals(resolved.resolved, true);
+});
+
+const DEBUG_ID = "3f2b8c1e-0d4a-5b6c-8d7e-9f0a1b2c3d4e";
+
+function debugIdFixture() {
+  const db = new FakeD1({
+    debug_id: DEBUG_ID,
+    r2_object_key: "demo//id",
+    minified_path_pattern: "~/elsewhere.js",
+  }) as unknown as D1Database;
+  const r2 = new FakeR2(new Map([["demo//id", REAL_SOURCE_MAP]])) as unknown as R2Bucket;
+  return (frame: StackFrame, images: unknown, release?: string) =>
+    resolveStackTrace(db, r2, "demo", release, [frame], images as DebugImage[]);
+}
+
+Deno.test("resolveStackTrace finds a map by debug id, without a release or a matching path (issue #234)", async () => {
+  const resolve = debugIdFixture();
+  const image = { type: "sourcemap", code_file: "app.min.js", debug_id: DEBUG_ID.toUpperCase() };
+  const [byName] = await resolve(minifiedFrame(), [image]);
+  assertEquals([byName.resolved, byName.function], [true, "render"]);
+
+  const url = "https://app.example.com/app.min.js";
+  const [byPath] = await resolve(minifiedFrame({ abs_path: url }), [{ ...image, code_file: url }]);
+  assertEquals(byPath.resolved, true);
+});
+
+Deno.test("resolveStackTrace ignores debug images that it cannot use", async () => {
+  const resolve = debugIdFixture();
+  const image = { type: "sourcemap", code_file: "app.min.js", debug_id: DEBUG_ID };
+  for (
+    const images of [
+      "x",
+      [null],
+      [{ ...image, debug_id: 1 }],
+      [{ ...image, type: "wasm" }],
+      [{ ...image, code_file: "other.js" }],
+    ]
+  ) {
+    assertEquals((await resolve(minifiedFrame(), images))[0].resolved, false);
+  }
 });

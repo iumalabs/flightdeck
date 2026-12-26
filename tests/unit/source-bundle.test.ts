@@ -44,6 +44,30 @@ Deno.test("a map that no file refers to is named after itself without .map", () 
   assertEquals(maps.map((m) => m.name), ["~/assets/a.js"]);
 });
 
+Deno.test("the debug id comes from the JavaScript file, or else from its map", () => {
+  const [one, two, three] = ["1", "2", "3"].map((n) =>
+    `${n.repeat(8)}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`
+  );
+  const withId = (file: File, id: string) => ({
+    ...file,
+    headers: { ...file.headers, "debug-id": id },
+  });
+  const maps = readSourceMaps(bundle({
+    a: withId(js("~/a.js", "a.js.map"), one.toUpperCase()),
+    b: js("~/b.js", "b.js.map"),
+    1: map("~/a.js.map"),
+    2: withId(map("~/b.js.map"), two),
+    3: withId(map("~/c.js.map"), three),
+    4: withId(map("~/d.js.map"), "../../2/other"),
+  }));
+  assertEquals(maps.map((m) => [m.name, m.debugId]), [
+    ["~/a.js", one],
+    ["~/b.js", two],
+    ["~/c.js", three],
+    ["~/d.js", null],
+  ]);
+});
+
 Deno.test("bundles without a usable map are rejected", () => {
   assertThrows(() => readSourceMaps(strToU8("not a zip")), BundleError, "not a valid");
   assertThrows(() => readSourceMaps(zipSync({})), BundleError, "manifest.json is missing");
