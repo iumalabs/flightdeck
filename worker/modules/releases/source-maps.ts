@@ -6,24 +6,34 @@ const PARALLEL_WRITES = 6;
 export interface SourceMapUpload {
   /** The JavaScript file that the map belongs to: a URL, or "~/" and a path for any origin. */
   name: string;
+  debugId?: string | null;
   read: () => Uint8Array;
 }
 
-/** Stores source maps for a release. A map that the release already has under that name is replaced. */
+/**
+ * Stores source maps, for a release or, when they have debug ids, without one. A map replaces the one
+ * with its debug id, or without an id the one with its name: files of the same name from different
+ * builds, or from a client and a server, have different ids and are all kept.
+ */
 export async function storeSourceMaps(
   env: { DB: D1Database; SOURCE_MAPS: R2Bucket },
-  target: { projectId: string; releaseId: string; version: string; actorSub: string },
+  target: { projectId: string; release: { id: string; version: string } | null; actorSub: string },
   maps: SourceMapUpload[],
 ): Promise<string[]> {
-  const rows: { id: string; name: string; key: string }[] = [];
+  const releaseId = target.release?.id ?? null;
+  // No release has an empty name, so the keys of maps without a release are their own.
+  const prefix = `${target.projectId}/${target.release?.version ?? ""}`;
+  const rows: { id: string; name: string; key: string; debugId: string | null }[] = [];
   for (let i = 0; i < maps.length; i += PARALLEL_WRITES) {
     rows.push(
       ...await Promise.all(
         maps.slice(i, i + PARALLEL_WRITES).map(async (map) => {
-          const hash = await hexDigest("SHA-256", new TextEncoder().encode(map.name));
-          const key = `${target.projectId}/${target.version}/${hash}`;
+          const debugId = map.debugId ?? null;
+          const key = `${prefix}/${
+            debugId ?? await hexDigest("SHA-256", new TextEncoder().encode(map.name))
+          }`;
           await env.SOURCE_MAPS.put(key, map.read());
-          return { id: crypto.randomUUID(), name: map.name, key };
+          return { id: crypto.randomUUID(), name: map.name, key, debugId };
         }),
       ),
     );
@@ -33,18 +43,20 @@ export async function storeSourceMaps(
   await env.DB.batch([
     env.DB
       .prepare(
-        `DELETE FROM source_maps WHERE release_id = ?1 AND minified_path_pattern IN
-           (SELECT json_extract(value, '$.name') FROM json_each(?2))`,
+        `DELETE FROM source_maps
+         WHERE project_id = ?1 AND release_id IS ?2 AND r2_object_key IN
+           (SELECT json_extract(value, '$.key') FROM json_each(?3))`,
       )
-      .bind(target.releaseId, json),
+      .bind(target.projectId, releaseId, json),
     env.DB
       .prepare(
-        `INSERT INTO source_maps (id, project_id, release_id, minified_path_pattern, r2_object_key)
+        `INSERT INTO source_maps (id, project_id, release_id, minified_path_pattern, r2_object_key,
+                                  debug_id)
          SELECT json_extract(value, '$.id'), ?1, ?2, json_extract(value, '$.name'),
-                json_extract(value, '$.key')
+                json_extract(value, '$.key'), json_extract(value, '$.debugId')
          FROM json_each(?3)`,
       )
-      .bind(target.projectId, target.releaseId, json),
+      .bind(target.projectId, releaseId, json),
     env.DB
       .prepare(`INSERT INTO audit_log (id, actor_sub, action, after_json) VALUES (?1, ?2, ?3, ?4)`)
       .bind(
@@ -53,7 +65,7 @@ export async function storeSourceMaps(
         "release.upload_sourcemap",
         JSON.stringify({
           projectId: target.projectId,
-          version: target.version,
+          version: target.release?.version ?? null,
           sourceMaps: rows.length,
         }),
       ),

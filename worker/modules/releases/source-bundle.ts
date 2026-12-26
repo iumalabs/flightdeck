@@ -1,4 +1,5 @@
 import { strFromU8, unzipSync } from "fflate";
+import { parseDebugId } from "./debug-id.ts";
 
 export const MAX_SOURCE_MAP_BYTES = 5_000_000;
 const MAX_SOURCE_MAPS = 500;
@@ -10,6 +11,7 @@ export class BundleError extends Error {}
 export interface BundledSourceMap {
   /** The URL of the JavaScript file that the map belongs to, such as "~/assets/index.js". */
   name: string;
+  debugId: string | null;
   /** Unpacks the map. Called one at a time, so that not all maps are in memory together. */
   read: () => Uint8Array;
 }
@@ -49,6 +51,10 @@ function resolveUrl(reference: string, base: string): string | null {
   }
 }
 
+function header(file: ManifestFile, pattern: RegExp): string | undefined {
+  return Object.entries(file.headers ?? {}).find(([name]) => pattern.test(name))?.[1];
+}
+
 /**
  * The source maps in an artifact bundle of sentry-cli: a zip file whose manifest.json gives the URL
  * and headers of every file. Each map is named after the JavaScript file that refers to it.
@@ -66,16 +72,18 @@ export function readSourceMaps(bundle: Uint8Array): BundledSourceMap[] {
   }
 
   const mapPaths = new Map<string, string>();
+  const debugIds = new Map<string, string | null>();
   for (const [path, file] of files) {
-    if (file.type === "source_map" && file.url) mapPaths.set(file.url, path);
+    if (!file.url) continue;
+    if (file.type === "source_map") mapPaths.set(file.url, path);
+    debugIds.set(file.url, parseDebugId(header(file, /^debug-id$/i)));
   }
 
   const maps = new Map<string, string>();
   const referenced = new Set<string>();
   for (const [, file] of files) {
     if (file.type === "source_map" || !file.url) continue;
-    const reference = Object.entries(file.headers ?? {})
-      .find(([name]) => /^(x-)?sourcemap$/i.test(name))?.[1];
+    const reference = header(file, /^(x-)?sourcemap$/i);
     if (!reference) continue;
     const mapUrl = mapPaths.has(reference) ? reference : resolveUrl(reference, file.url);
     if (!mapUrl || !mapPaths.has(mapUrl)) continue;
@@ -94,6 +102,7 @@ export function readSourceMaps(bundle: Uint8Array): BundledSourceMap[] {
   }
   return [...maps].map(([name, mapUrl]) => ({
     name,
+    debugId: debugIds.get(name) ?? debugIds.get(mapUrl) ?? null,
     read: () => unzipFile(bundle, mapPaths.get(mapUrl)!, MAX_SOURCE_MAP_BYTES, mapUrl),
   }));
 }

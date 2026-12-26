@@ -396,6 +396,7 @@ async function processItem(
       project.id,
       received.release,
       exceptionValue.stacktrace.frames,
+      received.debug_meta?.images,
     );
   }
 

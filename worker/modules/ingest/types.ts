@@ -5,6 +5,7 @@
 
 export interface StackFrame {
   filename?: string;
+  abs_path?: string;
   function?: string;
   module?: string;
   lineno?: number;
@@ -66,4 +67,12 @@ export interface EventPayload {
   tags?: Record<string, string>;
   contexts?: Record<string, unknown>;
   user?: UserContext;
+  // The debug ids of the files in the stack trace, see worker/modules/releases/debug-id.ts.
+  debug_meta?: { images?: DebugImage[] };
+}
+
+export interface DebugImage {
+  type?: string;
+  code_file?: string;
+  debug_id?: string;
 }

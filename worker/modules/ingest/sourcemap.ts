@@ -1,14 +1,15 @@
 import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
-import type { StackFrame } from "./types.ts";
+import { parseDebugId } from "../releases/debug-id.ts";
+import type { DebugImage, StackFrame } from "./types.ts";
 
 // research.md §6 (specs/002-error-monitoring) — @jridgewell/trace-mapping's Workers-runtime
 // compatibility was confirmed by tasks.md's T027 spike (running this resolution end-to-end
 // against a real `vite preview` instance via the source-map upload contract test); no fallback
 // hand-rolled VLQ decoder was needed.
 //
-// Resolution requires both an event `release` and a source map previously uploaded for that
-// release/path (POST /api/internal/projects/:id/source-maps). Frames that can't be resolved —
-// no release, no matching map, or a position the map doesn't cover — are returned unchanged
+// A map is found by the debug id of the file, which the SDK sends in `images` when sentry-cli has put
+// one into the build (issue #234). Otherwise by the event's `release` and the path of the file.
+// Frames that can't be resolved — no matching map, or a position it doesn't cover — are unchanged
 // except for an explicit `resolved: false`, never dropped or left ambiguous.
 export async function resolveStackTrace(
   db: D1Database,
@@ -16,11 +17,9 @@ export async function resolveStackTrace(
   projectId: string,
   release: string | undefined,
   frames: StackFrame[],
+  images?: DebugImage[],
 ): Promise<StackFrame[]> {
-  if (!release) {
-    return frames.map((frame) => ({ ...frame, resolved: false }));
-  }
-
+  const debugIdKeys = await findDebugIdKeys(db, projectId, frames, images);
   const tracerCache = new Map<string, TraceMap | null>();
   const resolved: StackFrame[] = [];
 
@@ -32,7 +31,8 @@ export async function resolveStackTrace(
 
     let tracer = tracerCache.get(frame.filename);
     if (tracer === undefined) {
-      tracer = await loadTracer(db, r2, projectId, release, frame.filename);
+      tracer = await readTracer(r2, debugIdKeys.get(frame.filename) ?? []) ??
+        (release ? await loadTracer(db, r2, projectId, release, frame.filename) : null);
       tracerCache.set(frame.filename, tracer);
     }
     if (!tracer) {
@@ -57,6 +57,48 @@ export async function resolveStackTrace(
   }
 
   return resolved;
+}
+
+/** The object keys of the maps that belong to the debug id of each file, newest first. */
+async function findDebugIdKeys(
+  db: D1Database,
+  projectId: string,
+  frames: StackFrame[],
+  images: DebugImage[] | undefined,
+): Promise<Map<string, string[]>> {
+  const keys = new Map<string, string[]>();
+  if (!Array.isArray(images)) return keys;
+
+  const idOfFile = new Map<string, string>();
+  for (const image of images) {
+    const debugId = parseDebugId(image?.debug_id);
+    if (image?.type === "sourcemap" && image.code_file && debugId) {
+      idOfFile.set(image.code_file, debugId);
+    }
+  }
+  const idOfFrame = new Map<string, string>();
+  for (const { filename, abs_path } of frames) {
+    // The SDK names a file by its absolute path when the frame has one.
+    const debugId = idOfFile.get(abs_path ?? "") ?? idOfFile.get(filename ?? "");
+    if (filename && debugId) idOfFrame.set(filename, debugId);
+  }
+  if (idOfFrame.size === 0) return keys;
+
+  const { results } = await db
+    .prepare(
+      `SELECT debug_id, r2_object_key FROM source_maps
+       WHERE project_id = ?1 AND debug_id IN (SELECT value FROM json_each(?2))
+       ORDER BY rowid DESC`,
+    )
+    .bind(projectId, JSON.stringify([...new Set(idOfFrame.values())]))
+    .all<{ debug_id: string; r2_object_key: string }>();
+  for (const [filename, debugId] of idOfFrame) {
+    keys.set(
+      filename,
+      results.filter((row) => row.debug_id === debugId).map((row) => row.r2_object_key),
+    );
+  }
+  return keys;
 }
 
 interface SourceMapRow {
@@ -119,8 +161,13 @@ async function loadTracer(
   const candidates = [minifiedPath, `${withoutQuery(minifiedPath)}.map`].flatMap((path) =>
     results.filter((row) => matchesSourceMapPattern(row.minified_path_pattern, path))
   );
-  for (const { r2_object_key } of candidates) {
-    const object = await r2.get(r2_object_key);
+  return readTracer(r2, candidates.map((row) => row.r2_object_key));
+}
+
+/** The first of the objects that is a source map. */
+async function readTracer(r2: R2Bucket, keys: string[]): Promise<TraceMap | null> {
+  for (const key of keys) {
+    const object = await r2.get(key);
     if (!object) continue;
     // issue #125 — a file that is not a source map must not fail the event. Both the JSON parse and
     // the TraceMap constructor (missing `mappings`/`sources`) can throw.

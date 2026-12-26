@@ -53,8 +53,12 @@ sentry-cli packs the JavaScript files and maps into an artifact bundle, a zip fi
 4. The request of step 2 again: the bundle is read, and `state` is `ok` or `error` with a `detail`.
 
 Only the maps are stored, each under the name of the JavaScript file that refers to it. Limits: 32 MiB
-for a bundle, 5 MB for a map, 500 maps. A release is required; debug ids are not used. Chunks are
-deleted after a day.
+for a bundle, 5 MB for a map, 500 maps. Chunks are deleted after a day.
+
+A map keeps the `debug-id` that the manifest gives for its JavaScript file or for the map itself.
+`version` is optional: without it, maps that have a debug id are stored without a release, and the
+upload fails when there are none. An event finds its maps by the ids in `debug_meta.images` first, then
+by `release` and file name.
 
 ## `PUT /api/0/organizations/{org_slug}/releases/{version}/`
 

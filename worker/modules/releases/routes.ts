@@ -195,8 +195,7 @@ releasesCliRoutes.post(
       c.env,
       {
         projectId: apiToken.projectId,
-        releaseId: release.id,
-        version,
+        release: { id: release.id, version },
         actorSub: apiToken.createdBy,
       },
       [{ name, read: () => contents }],
@@ -258,7 +257,6 @@ releasesCliRoutes.post("/organizations/:orgSlug/artifactbundle/assemble/", async
   }
 
   const failed = (detail: string) => c.json({ state: "error", missingChunks: [], detail });
-  if (!body.version) return failed("Name the release with --release");
   if (body.chunks.length > MAX_CHUNKS) {
     return failed(
       `The upload is larger than ${MAX_CHUNKS * CHUNK_SIZE / 1024 / 1024} MB. Split it up.`,
@@ -281,14 +279,24 @@ releasesCliRoutes.post("/organizations/:orgSlug/artifactbundle/assemble/", async
   if (!bundle) return failed("The uploaded chunks do not form the announced file. Try again.");
 
   try {
-    const maps = readSourceMaps(bundle);
-    const release = await resolveOrCreateRelease(c.env.DB, apiToken.projectId, body.version);
+    const { version } = body;
+    // Without a release only a debug id can find a map. `sourcemaps inject` leaves some files
+    // without one, such as the maps of CSS files.
+    const maps = readSourceMaps(bundle).filter((map) => version || map.debugId);
+    if (maps.length === 0) {
+      return failed(
+        "The source maps have no debug ids. Run `sentry-cli sourcemaps inject` before the upload, " +
+          "or name the release with --release",
+      );
+    }
+    const release = version
+      ? { id: (await resolveOrCreateRelease(c.env.DB, apiToken.projectId, version)).id, version }
+      : null;
     await storeSourceMaps(
       c.env,
       {
         projectId: apiToken.projectId,
-        releaseId: release.id,
-        version: body.version,
+        release,
         actorSub: apiToken.createdBy,
       },
       maps,

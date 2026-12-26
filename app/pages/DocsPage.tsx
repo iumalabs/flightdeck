@@ -49,12 +49,13 @@ GET  /api/version   → 200 {"version":"x.y.z","environment":"production"}`,
     id: "sourcemaps",
     title: "Source maps",
     body:
-      "Upload source maps in CI with sentry-cli 3, before the new version goes live: stack traces are translated when an error arrives, not later. Create a token under Settings → Integrations, and use the same release name as in your SDK. A map can be up to 5 MB. Without sentry-cli, send each map in a request of its own, under the name of its JavaScript file.",
+      "Upload source maps in CI with sentry-cli 3, before the new version goes live: stack traces are translated when an error arrives, not later. Create a token under Settings → Integrations. The inject command puts an id into every JavaScript file, which finds the right map even when the release or the path differs. Run it before you deploy, and deploy the files it changed. Without it, the release must have the same name as in your SDK, and the files the same path as on your site. A map can be up to 5 MB. Without sentry-cli, send each map in a request of its own, under the name of its JavaScript file.",
     code: `export SENTRY_URL=https://flightdeck.iuma.dev
 export SENTRY_AUTH_TOKEN=<token from Settings → Integrations → sentry-cli tokens>
 export SENTRY_ORG=any         # accepted, not checked
 export SENTRY_PROJECT=1       # your project id
 
+sentry-cli sourcemaps inject ./dist
 sentry-cli sourcemaps upload --release web@$VERSION ./dist
 sentry-cli releases finalize web@$VERSION
 
