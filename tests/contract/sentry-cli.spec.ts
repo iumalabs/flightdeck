@@ -88,7 +88,7 @@ async function sendError(
             filename: `https://app.example.com/assets/${file}`,
             function: "t",
             lineno: 1,
-            colno: 0,
+            colno: 1,
           }],
         },
       }],

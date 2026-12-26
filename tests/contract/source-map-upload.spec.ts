@@ -91,7 +91,7 @@ test("an uploaded map is actually used to resolve a subsequently ingested event'
       values: [{
         type: "TypeError",
         value: uniqueMessage,
-        stacktrace: { frames: [{ filename: "app.min.js", function: "n", lineno: 1, colno: 0 }] },
+        stacktrace: { frames: [{ filename: "app.min.js", function: "n", lineno: 1, colno: 1 }] },
       }],
     },
   });
@@ -163,7 +163,7 @@ test("an event referencing a malformed (non-JSON) uploaded source map ingests su
         type: "TypeError",
         value: uniqueMessage,
         stacktrace: {
-          frames: [{ filename: "app.min.js", function: minifiedFunction, lineno: 1, colno: 0 }],
+          frames: [{ filename: "app.min.js", function: minifiedFunction, lineno: 1, colno: 1 }],
         },
       }],
     },
@@ -268,7 +268,7 @@ test("deleting a source map removes it, and a corrected re-upload then resolves 
       values: [{
         type: "TypeError",
         value: uniqueMessage,
-        stacktrace: { frames: [{ filename: "app.min.js", function: "n", lineno: 1, colno: 0 }] },
+        stacktrace: { frames: [{ filename: "app.min.js", function: "n", lineno: 1, colno: 1 }] },
       }],
     },
   });

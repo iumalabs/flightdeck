@@ -4,6 +4,7 @@ import type { DebugImage, StackFrame } from "../../worker/modules/ingest/types.t
 
 // A real, hand-constructed Source Map v3 fixture (research.md §6's spike requirement) —
 // mappings "AAAAA;GACE" decodes to two segments:
+// (columns in a source map count from 0, those of a stack frame from 1):
 //   generated (line 1, col 0) -> sources[0]="app.js", original (line 1, col 0), names[0]="render"
 //   generated (line 2, col 3) -> sources[0]="app.js", original (line 2, col 2), no name
 const REAL_SOURCE_MAP = {
@@ -65,7 +66,7 @@ class FakeR2InvalidMap implements Partial<R2Bucket> {
 }
 
 function minifiedFrame(overrides: Partial<StackFrame> = {}): StackFrame {
-  return { filename: "app.min.js", function: "n", lineno: 1, colno: 0, in_app: true, ...overrides };
+  return { filename: "app.min.js", function: "n", lineno: 1, colno: 1, in_app: true, ...overrides };
 }
 
 Deno.test("resolveStackTrace resolves a minified position to the original source/line/column/name", async () => {
@@ -80,7 +81,7 @@ Deno.test("resolveStackTrace resolves a minified position to the original source
   assertEquals(resolved.resolved, true);
   assertEquals(resolved.filename, "app.js");
   assertEquals(resolved.lineno, 1);
-  assertEquals(resolved.colno, 0);
+  assertEquals(resolved.colno, 1);
   assertEquals(resolved.function, "render");
 });
 
@@ -96,13 +97,13 @@ Deno.test("resolveStackTrace resolves a second line's position without a name", 
     r2,
     "demo",
     "1.0.0",
-    [minifiedFrame({ function: "t", lineno: 2, colno: 3 })],
+    [minifiedFrame({ function: "t", lineno: 2, colno: 4 })],
   );
 
   assertEquals(resolved.resolved, true);
   assertEquals(resolved.filename, "app.js");
   assertEquals(resolved.lineno, 2);
-  assertEquals(resolved.colno, 2);
+  assertEquals(resolved.colno, 3);
 });
 
 Deno.test("resolveStackTrace returns frames unresolved when the event has no release", async () => {
@@ -313,5 +314,60 @@ Deno.test("resolveStackTrace ignores debug images that it cannot use", async () 
     ]
   ) {
     assertEquals((await resolve(minifiedFrame(), images))[0].resolved, false);
+  }
+});
+
+Deno.test("resolveStackTrace does not take the mapping that starts one column later (issue #241)", async () => {
+  const db = new FakeD1({
+    r2_object_key: "demo/1.0.0/abc",
+    minified_path_pattern: "app.min.js",
+  }) as unknown as D1Database;
+  // Generated columns 0 and 1 of line 1 come from lines 1 and 2 of the source.
+  const map = {
+    version: 3,
+    sources: ["app.js"],
+    names: ["first", "second"],
+    mappings: "AAAAA,CACAC",
+  };
+  const r2 = new FakeR2(new Map([["demo/1.0.0/abc", map]])) as unknown as R2Bucket;
+
+  const resolved = await resolveStackTrace(db, r2, "demo", "1.0.0", [
+    minifiedFrame({ colno: 1 }),
+    minifiedFrame({ colno: 2 }),
+  ]);
+
+  assertEquals(resolved.map((f) => [f.function, f.lineno, f.colno]), [
+    ["first", 1, 1],
+    ["second", 2, 1],
+  ]);
+});
+
+Deno.test("resolveStackTrace finds the call of a function that the bundler has inlined", async () => {
+  const db = new FakeD1({
+    r2_object_key: "demo/1.0.0/abc",
+    minified_path_pattern: "app.min.js",
+  }) as unknown as D1Database;
+  // As in `…}(5)`: "}" at column 0 ends the function on line 1, "(" has no mapping, and "5" at
+  // column 2 is the argument on line 2.
+  const map = { version: 3, sources: ["app.js"], names: [], mappings: "AAAA,EACA" };
+  const r2 = new FakeR2(new Map([["demo/1.0.0/abc", map]])) as unknown as R2Bucket;
+
+  const [resolved] = await resolveStackTrace(db, r2, "demo", "1.0.0", [
+    minifiedFrame({ colno: 2 }),
+  ]);
+  assertEquals(resolved.lineno, 2);
+});
+
+Deno.test("resolveStackTrace leaves a frame with an impossible position unresolved rather than throwing", async () => {
+  const db = new FakeD1({
+    r2_object_key: "demo/1.0.0/abc",
+    minified_path_pattern: "app.min.js",
+  }) as unknown as D1Database;
+  const r2 = new FakeR2(new Map([["demo/1.0.0/abc", REAL_SOURCE_MAP]])) as unknown as R2Bucket;
+
+  for (const position of [{ lineno: 0 }, { colno: -5 }, { lineno: 1.5 }, { colno: null }]) {
+    const frame = { ...minifiedFrame(), ...position } as StackFrame;
+    const [resolved] = await resolveStackTrace(db, r2, "demo", "1.0.0", [frame]);
+    assertEquals(resolved.resolved, false);
   }
 });
