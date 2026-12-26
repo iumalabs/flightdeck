@@ -18,6 +18,7 @@ const DELETE_STATEMENTS = [
   `DELETE FROM events WHERE project_id = ?1`,
   `DELETE FROM issues WHERE project_id = ?1`,
   `DELETE FROM transactions WHERE project_id = ?1`,
+  `DELETE FROM span_batches WHERE project_id = ?1`,
   `DELETE FROM log_batches_fts
    WHERE batch_id IN (SELECT id FROM log_batches WHERE project_id = ?1)`,
   `DELETE FROM log_batch_traces

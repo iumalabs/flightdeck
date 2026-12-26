@@ -72,3 +72,11 @@ Deno.test("layoutWaterfall never produces NaN positions for well-formed camelCas
   assertEquals(Number.isNaN(laidOut[0].leftPercent), false);
   assertEquals(Number.isNaN(laidOut[0].widthPercent), false);
 });
+
+Deno.test("layoutWaterfall keeps spans that outlast the transaction inside the track", () => {
+  const layout = layoutWaterfall(100, 102, [
+    { spanId: "a", startTimestamp: 101, timestamp: 110 },
+    { spanId: "b", startTimestamp: 130, timestamp: 131 },
+  ]);
+  assertEquals(layout.map((s) => [s.leftPercent, s.widthPercent]), [[50, 50], [99.5, 0.5]]);
+});

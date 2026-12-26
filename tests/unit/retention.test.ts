@@ -6,6 +6,7 @@ import {
   pruneOldEvents,
   pruneOldFeedback,
   pruneOldReleaseUsers,
+  pruneOldSpanBatches,
   pruneOldTransactions,
   RETENTION_DAYS,
   TRANSACTION_RETENTION_DAYS,
@@ -131,4 +132,11 @@ Deno.test("feedback and per-user release health expire with events, session tota
   assertEquals(column("SELECT did AS value FROM release_health_users"), ["fresh"]);
   assertEquals(column("SELECT COUNT(*) AS value FROM release_health"), [2]);
   sqlite.close();
+});
+
+Deno.test("pruneOldSpanBatches keeps streamed spans as long as transactions", async () => {
+  const db = new FakeD1(0);
+  await pruneOldSpanBatches(db as unknown as D1Database);
+  assertEquals(db.lastSql?.includes("DELETE FROM span_batches"), true);
+  assertEquals(db.lastBinding, `-${TRANSACTION_RETENTION_DAYS} days`);
 });

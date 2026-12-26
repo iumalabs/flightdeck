@@ -47,8 +47,8 @@ separate summary row to preserve; it IS the summary).
 
 ## Span (embedded, not a standalone table)
 
-Spans are NOT a separate D1 table/rows — they live entirely inside a `Transaction`'s `spans_json`
-column, matching how Sentry's own protocol nests them inside one transaction payload (research.md
+Spans are NOT separate D1 rows — they live inside a `Transaction`'s `spans_json` column (streamed
+spans also in a Span batch, below), matching how Sentry's own protocol nests them inside one transaction payload (research.md
 §2), not as independent envelope items.
 
 | Field (within each array element) | Type | Notes |
@@ -66,6 +66,20 @@ column, matching how Sentry's own protocol nests them inside one transaction pay
 (a dangling reference — e.g. from an SDK-side span-count truncation) is rendered as if it were a
 direct child of the transaction's root, per spec.md's Edge Cases — the waterfall view MUST NOT fail
 to render the rest of the transaction over one inconsistent span.
+
+## Span batch (`span_batches`)
+
+Streamed spans that arrived without the root span of their segment (issue #225). The trace detail
+route merges them with the `spans_json` of the transaction; a span stored twice is shown once.
+
+| Field | Type | Notes |
+|---|---|---|
+| `id` | TEXT, PK | Assigned before queueing, so a redelivered message inserts nothing. |
+| `project_id` | INTEGER, FK | |
+| `trace_id` | TEXT, NOT NULL | |
+| `segment_id` | TEXT, NOT NULL | The root span's id. Equals `transactions.sdk_event_id` of a streamed transaction. |
+| `spans_json` | TEXT, NOT NULL | Same shape as in `transactions`. |
+| `received_at` | TEXT, NOT NULL | Deleted after 30 days, like transactions. |
 
 ## Cross-entity relationship: trace-to-error linkage
 

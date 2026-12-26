@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import {
   isEventItem,
+  isSpanItem,
   parseEnvelope,
   parseEventPayload,
   skippedItemTypes,
@@ -91,4 +92,17 @@ Deno.test("skippedItemTypes names each unhandled type once and never repeats cli
     skippedItemTypes(items("user@example.com", "line\nbreak", "a".repeat(33), 7, undefined)),
     ["(unrecognized)"],
   );
+});
+
+Deno.test("isSpanItem accepts a batch of streamed spans, not the single span of older SDKs", () => {
+  const item = (header: Record<string, unknown>) => ({ header, payload: new Uint8Array() });
+  const streamed = item({
+    type: "span",
+    item_count: 2,
+    content_type: "application/vnd.sentry.items.span.v2+json",
+  });
+  assertEquals(isSpanItem(streamed), true);
+  assertEquals(skippedItemTypes([streamed]), []);
+  assertEquals(isSpanItem(item({ type: "span" })), false);
+  assertEquals(skippedItemTypes([item({ type: "span" })]), ["span"]);
 });

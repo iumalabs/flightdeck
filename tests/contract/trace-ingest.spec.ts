@@ -226,3 +226,60 @@ test("submitting the same transaction twice does not duplicate it", async ({ req
   });
   expect(detail.ok()).toBe(true);
 });
+
+// The envelope of an SDK with span streaming, the default since version 11 (issue #225).
+function buildSpanEnvelope(spans: Record<string, unknown>[]): string {
+  const itemHeader = {
+    type: "span",
+    item_count: spans.length,
+    content_type: "application/vnd.sentry.items.span.v2+json",
+  };
+  return ["{}", JSON.stringify(itemHeader), JSON.stringify({ version: 2, items: spans })]
+    .join("\n");
+}
+
+test("streamed spans from several envelopes become one trace, whatever order they arrive in", async ({ request }) => {
+  const dsnKey = await getDsnKey();
+  const traceId = crypto.randomUUID().replace(/-/g, "");
+  const spanId = () => crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  const [rootId, parentId, childId, siblingId] = [spanId(), spanId(), spanId(), spanId()];
+  const start = Date.now() / 1000 - 5;
+  const span = (id: string, parent: string | undefined, op: string, from: number, to: number) => ({
+    trace_id: traceId,
+    span_id: id,
+    parent_span_id: parent,
+    name: `${op} ${id}`,
+    start_timestamp: start + from,
+    end_timestamp: start + to,
+    status: "ok",
+    is_segment: id === rootId,
+    attributes: {
+      "sentry.op": { value: op, type: "string" },
+      "sentry.segment.id": { value: rootId, type: "string" },
+    },
+  });
+
+  const envelopes = [
+    [span(childId, parentId, "db.query", 0.2, 0.3)],
+    [span(parentId, rootId, "function", 0.1, 0.4), span(rootId, undefined, "http.server", 0, 1)],
+    [span(siblingId, rootId, "http.client", 0.5, 0.6)],
+  ];
+  for (const spans of envelopes) {
+    const res = await request.post(`/api/${DEMO_PROJECT_ID}/envelope/?sentry_key=${dsnKey}`, {
+      data: buildSpanEnvelope(spans),
+    });
+    expect(res.status()).toBe(200);
+  }
+
+  const transactionId = await pollForTransaction(request, traceId);
+  expect(transactionId).not.toBeNull();
+  await expect(async () => {
+    const res = await request.get(`/api/internal/v1/traces/${transactionId}`, {
+      headers: { Cookie: await sessionCookieHeader() },
+    });
+    const trace = await res.json();
+    expect(trace).toMatchObject({ op: "http.server", durationMs: 1000 });
+    expect(trace.spans.map((s: { spanId: string }) => s.spanId))
+      .toEqual([parentId, childId, siblingId]);
+  }).toPass({ timeout: 15_000 });
+});

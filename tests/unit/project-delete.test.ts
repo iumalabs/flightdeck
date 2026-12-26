@@ -91,6 +91,8 @@ function seed(sqlite: DatabaseSync, project: number) {
     INSERT INTO transactions
         (id, project_id, trace_id, sdk_event_id, name, duration_ms, start_timestamp, started_at, spans_json)
       VALUES ('t${project}', ${project}, 't', 't', 'GET /', 1, 1, '2026-12-19', '[]');
+    INSERT INTO span_batches (id, project_id, trace_id, segment_id, spans_json)
+      VALUES ('b${project}', ${project}, 't', 't', '[]');
   `);
 }
 

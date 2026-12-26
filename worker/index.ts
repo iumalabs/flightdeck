@@ -30,10 +30,11 @@ import {
   pruneOldFeedback,
   pruneOldLogBatches,
   pruneOldReleaseUsers,
+  pruneOldSpanBatches,
   pruneOldTransactions,
 } from "./modules/ingest/retention.ts";
 import { handleTraceIngestBatch } from "./modules/ingest/trace-consumer.ts";
-import type { QueuedTransaction } from "./modules/ingest/trace-consumer.ts";
+import type { QueuedSpanBatch, QueuedTransaction } from "./modules/ingest/trace-consumer.ts";
 import { handleLogIngestBatch } from "./modules/ingest/log-consumer.ts";
 import type { QueuedLogBatch } from "./modules/ingest/log-consumer.ts";
 import type { SessionIdentity } from "./auth/session.ts";
@@ -48,7 +49,7 @@ interface Env extends TelegramEnv {
   LOGS: R2Bucket;
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   LIVE_TAIL: DurableObjectNamespace<LiveTail>;
-  TRACE_INGEST: Queue<QueuedTransaction>;
+  TRACE_INGEST: Queue<QueuedTransaction | QueuedSpanBatch>;
   LOG_INGEST: Queue<QueuedLogBatch>;
   TEAM_DOMAIN: string;
   POLICY_AUD: string;
@@ -177,6 +178,7 @@ export default {
       Promise.allSettled([
         pruneOldEvents(env.DB),
         pruneOldTransactions(env.DB),
+        pruneOldSpanBatches(env.DB),
         pruneOldLogBatches(env.DB, env.LOGS),
         pruneOldCheckRuns(env.DB),
         pruneOldFeedback(env.DB),
@@ -199,7 +201,7 @@ export default {
     if (batch.queue.endsWith("-log-ingest")) {
       return handleLogIngestBatch(batch as MessageBatch<QueuedLogBatch>, env);
     }
-    return handleTraceIngestBatch(batch as MessageBatch<QueuedTransaction>, env);
+    return handleTraceIngestBatch(batch as MessageBatch<QueuedTransaction | QueuedSpanBatch>, env);
   },
 } satisfies ExportedHandler<Env>;
 
