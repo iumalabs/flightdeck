@@ -320,7 +320,10 @@ function GitHub({ projectId }: { projectId: string }) {
   return (
     <Section title="GitHub">
       <form onSubmit={connect} className="fd-card fd-card-pad fd-form">
-        <div className="fd-muted">Names the commit that likely caused an issue.</div>
+        <div className="fd-muted">
+          Names the commit that likely caused an issue, and adds a button that fills in a GitHub
+          issue for you.
+        </div>
         <div className="fd-fields">
           <Field label="Installation ID">
             <input
