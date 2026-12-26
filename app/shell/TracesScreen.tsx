@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { releaseLabel } from "../../worker/modules/releases/commit-name.ts";
 import { useApi, withProject } from "../lib/use-api.ts";
 import { useStoredState } from "../lib/use-stored-state.ts";
 import { Link } from "../lib/navigation.tsx";
@@ -171,7 +172,7 @@ export function TracesScreen({ projectId }: { projectId: string | null }) {
             >
               <option value={ALL_RELEASES}>All releases</option>
               {releaseOptions.map((version) => (
-                <option key={version} value={version}>{version}</option>
+                <option key={version} value={version}>{releaseLabel(version)}</option>
               ))}
             </select>
           )}
