@@ -28,6 +28,7 @@ interface RawSessionAggregate {
   errored?: number;
   crashed?: number;
   abnormal?: number;
+  unhandled?: number;
 }
 
 interface RawSessionsBatch {
@@ -48,6 +49,9 @@ function toDateOnly(isoOrEpoch: string | undefined): string {
 // consequence, not an implementation gap: Sentry's own server-mode SDK guidance is to
 // pre-aggregate specifically to avoid per-session request volume, which inherently discards
 // individual `did`s for that batch).
+//
+// Browser SDKs report a session with an uncaught error as "unhandled" since version 11, and as
+// "crashed" before it. Both count as crashed (issue #224).
 function extractFromSingleSession(payload: RawSingleSession): SessionOutcome[] {
   const release = payload.attrs?.release;
   const environment = payload.attrs?.environment ?? "production";
@@ -55,7 +59,7 @@ function extractFromSingleSession(payload: RawSingleSession): SessionOutcome[] {
 
   const status = payload.status === "ok" || payload.status === "exited"
     ? "exited"
-    : payload.status === "crashed"
+    : payload.status === "crashed" || payload.status === "unhandled"
     ? "crashed"
     : (payload.errors ?? 0) > 0
     ? "errored"
@@ -95,7 +99,8 @@ function extractFromSessionsBatch(payload: RawSessionsBatch): SessionOutcome[] {
   for (const bucket of (payload.aggregates ?? []).slice(0, MAX_AGGREGATES)) {
     const date = toDateOnly(bucket.started);
     for (const status of ["exited", "errored", "crashed", "abnormal"] as const) {
-      const count = toCount(bucket[status]);
+      const count = toCount(bucket[status]) +
+        (status === "crashed" ? toCount(bucket.unhandled) : 0);
       if (count > 0) outcomes.push({ release, environment, date, status, did: null, count });
     }
   }

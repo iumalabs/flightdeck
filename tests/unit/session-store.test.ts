@@ -72,3 +72,21 @@ Deno.test("a pre-aggregated batch is counted in full", async () => {
   assertEquals({ ...health }, { sessions_total: 20, sessions_crashed: 2 });
   sqlite.close();
 });
+
+Deno.test("an unhandled session reported twice counts as one crash (issue #224)", async () => {
+  const { sqlite, db } = openDb();
+  const items = [
+    session("a", true, "ok"),
+    session("a", false, "unhandled", 1),
+    session("a", false, "unhandled", 1),
+  ];
+  for (const item of items) await recordSessions(db, "1", extractSessionOutcomes("session", item));
+
+  const health = sqlite.prepare(
+    "SELECT sessions_total, sessions_crashed, sessions_errored FROM release_health",
+  ).all();
+  assertEquals(health.map((row) => ({ ...row })), [
+    { sessions_total: 1, sessions_crashed: 1, sessions_errored: 0 },
+  ]);
+  sqlite.close();
+});

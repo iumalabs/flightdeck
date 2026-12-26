@@ -138,3 +138,24 @@ Deno.test("extractSessionOutcomes never expands a client-supplied count into obj
   });
   assertEquals(outcomes.map((o) => [o.status, o.count]), [["exited", 1_000_000]]);
 });
+
+Deno.test("a session with status 'unhandled' counts as crashed (issue #224)", () => {
+  const attrs = { release: "1.0.0", environment: "production" };
+  const started = "2026-08-22T10:00:00Z";
+  // The item @sentry/react 11.29.0 sends after an uncaught error.
+  const single = extractSessionOutcomes("session", {
+    sid: "s1",
+    init: false,
+    status: "unhandled",
+    errors: 1,
+    started,
+    attrs,
+  });
+  assertEquals(single.map((o) => [o.status, o.count]), [["crashed", 1]]);
+
+  const batch = extractSessionOutcomes("sessions", {
+    attrs,
+    aggregates: [{ started, exited: 3, crashed: 1, unhandled: 2 }],
+  });
+  assertEquals(batch.map((o) => [o.status, o.count]), [["exited", 3], ["crashed", 3]]);
+});
