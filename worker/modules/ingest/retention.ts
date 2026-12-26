@@ -25,6 +25,15 @@ export async function pruneOldTransactions(db: D1Database): Promise<number> {
   return result.meta.changes ?? 0;
 }
 
+// Streamed spans are part of a transaction and are kept as long as it is.
+export async function pruneOldSpanBatches(db: D1Database): Promise<number> {
+  const result = await db
+    .prepare(`DELETE FROM span_batches WHERE received_at < datetime('now', ?1)`)
+    .bind(`-${TRANSACTION_RETENTION_DAYS} days`)
+    .run();
+  return result.meta.changes ?? 0;
+}
+
 // specs/004-structured-logs research.md §9: logs get the shortest window of any module — this
 // project's highest-volume ingest surface. A log_batches row has no separate summary/aggregate
 // to preserve (like Module 3's transactions), so pruning is full deletion — D1 rows AND the

@@ -73,6 +73,42 @@ enqueue-to-queryable latency is bounded by the queue consumer's `max_batch_timeo
 §4) but is not zero. Any test or integration against this endpoint MUST account for this, unlike
 Module 2's error-ingest contract where a `200` response guarantees immediate queryability.
 
+## `POST /api/{project_id}/envelope` — streamed `"span"` items (issue #225)
+
+SDKs with span streaming, the default since Sentry SDK 11, send no transaction. They send batches of
+finished spans in items with the header
+`{"type":"span","item_count":2,"content_type":"application/vnd.sentry.items.span.v2+json"}`:
+
+```json
+{
+  "version": 2,
+  "items": [
+    {
+      "trace_id": "<32 hex chars>",
+      "span_id": "<16 hex chars>",
+      "parent_span_id": "<16 hex chars>",
+      "name": "SELECT * FROM carts WHERE id = ?",
+      "start_timestamp": 1735689600.1,
+      "end_timestamp": 1735689600.3,
+      "status": "ok",
+      "is_segment": false,
+      "attributes": {
+        "sentry.op": { "value": "db.query", "type": "string" },
+        "sentry.segment.id": { "value": "<span_id of the root span>", "type": "string" }
+      }
+    }
+  ]
+}
+```
+
+- A span with `is_segment: true` is the root span and becomes the `transactions` row. The other spans
+  name it in `sentry.segment.id`, and may arrive before or after it, in other envelopes.
+- Only the fields a stored span has (data-model.md) are kept. All other attributes are discarded.
+- A span without valid ids, times or `sentry.segment.id` is dropped, and the number of dropped spans
+  is logged. The same applies beyond 1,000 spans or 50 segments in one envelope.
+- These items have a rate limit of their own (`X-Sentry-Rate-Limits: <seconds>:span:key`).
+- A `"span"` item without this content type is the single span of older SDKs. It is skipped.
+
 ## Non-goals for this contract
 
 - No separate ingest endpoint for transactions — they share Module 2's envelope endpoint by

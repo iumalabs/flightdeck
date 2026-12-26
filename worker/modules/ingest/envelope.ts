@@ -140,6 +140,18 @@ export function parseFeedbackPayload(item: EnvelopeItem): Record<string, unknown
   return parseJsonLine(item.payload, decoder);
 }
 
+// A batch of streamed spans (issue #225). The content type tells it from the "span" item of older
+// SDKs, which holds one span in another shape and is skipped.
+export function isSpanItem(item: EnvelopeItem): boolean {
+  return item.header.type === "span" &&
+    item.header.content_type === "application/vnd.sentry.items.span.v2+json";
+}
+
+export function parseSpanPayload(item: EnvelopeItem): Record<string, unknown> | null {
+  const decoder = new TextDecoder();
+  return parseJsonLine(item.payload, decoder);
+}
+
 // The distinct types of the items that ingest accepts but does not store, for the log. The type is
 // client input: anything but a short, plain name could carry customer data (constitution
 // Principle IX). "client_report" only counts what the SDK itself discarded and stays silent.
@@ -147,7 +159,8 @@ export function skippedItemTypes(items: EnvelopeItem[]): string[] {
   const types = items
     .filter((item) =>
       !isEventItem(item) && !isTransactionItem(item) && !isLogItem(item) &&
-      !isSessionItem(item) && !isFeedbackItem(item) && item.header.type !== "client_report"
+      !isSessionItem(item) && !isFeedbackItem(item) && !isSpanItem(item) &&
+      item.header.type !== "client_report"
     )
     .map(({ header: { type } }) =>
       typeof type === "string" && /^[a-z_]{1,32}$/.test(type) ? type : "(unrecognized)"

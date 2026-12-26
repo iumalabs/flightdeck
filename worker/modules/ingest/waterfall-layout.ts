@@ -54,6 +54,8 @@ export function computeDepths(spans: RawSpan[]): Map<string, number> {
   return depthCache;
 }
 
+const MIN_WIDTH_PERCENT = 0.5;
+
 // Position/width are proportional to startTimestamp/duration on the transaction's own time axis
 // — transactionStart/transactionEnd are the transaction's own root span bounds (epoch seconds),
 // not derived from the spans themselves, so the root always occupies the full 0-100% width.
@@ -66,14 +68,19 @@ export function layoutWaterfall(
   const totalDuration = Math.max(transactionEnd - transactionStart, 1e-6);
 
   return spans.map((span) => {
-    const left = Math.max(0, span.startTimestamp - transactionStart);
-    const width = Math.max(0, span.timestamp - span.startTimestamp);
+    const start = Math.max(0, span.startTimestamp - transactionStart);
+    const duration = Math.max(0, span.timestamp - span.startTimestamp);
+    // A streamed span can run past the end of its root span, or start after it.
+    const left = Math.min((start / totalDuration) * 100, 100 - MIN_WIDTH_PERCENT);
     return {
       ...span,
       depth: depths.get(span.spanId) ?? 1,
-      leftPercent: (left / totalDuration) * 100,
+      leftPercent: left,
       // Floored so a very fast span stays visible/clickable rather than collapsing to nothing.
-      widthPercent: Math.max((width / totalDuration) * 100, 0.5),
+      widthPercent: Math.min(
+        Math.max((duration / totalDuration) * 100, MIN_WIDTH_PERCENT),
+        100 - left,
+      ),
     };
   });
 }

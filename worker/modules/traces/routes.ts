@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { sessionAuth } from "../../auth/session.ts";
 import type { SessionIdentity } from "../../auth/session.ts";
 import { summarizeOperations } from "../ingest/percentiles.ts";
+import { mergeSpans } from "../ingest/streamed-spans.ts";
 import { extractMatchingLines } from "../logs/extract.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
 
@@ -52,10 +53,14 @@ tracesRoutes.get("/by-trace-id/:traceId", async (c) => {
   return c.json({ transactionId: row?.id ?? null });
 });
 
+// 50 batches of up to 100 KB are far more than a waterfall can show.
+const MAX_SPAN_BATCHES = 50;
+
 interface TransactionRow {
   id: string;
   project_id: string;
   trace_id: string;
+  sdk_event_id: string;
   name: string;
   op: string | null;
   duration_ms: number;
@@ -70,21 +75,6 @@ interface LinkedErrorRow {
   level: string;
 }
 
-// The wire/stored shape of one entry in `spans_json` — the raw Sentry-protocol span exactly as
-// ingested (data-model.md's Span entity), snake_case per that protocol. Deliberately NOT the same
-// type as waterfall-layout.ts's `RawSpan`, which is camelCase and describes this route's own
-// response shape (contracts/traces-internal-api.md) after the mapping below — conflating the two
-// was the root cause of GitHub issue #79 (the waterfall silently computing NaN positions).
-interface StoredSpan {
-  span_id: string;
-  parent_span_id?: string | null;
-  op?: string | null;
-  description?: string | null;
-  start_timestamp: number;
-  timestamp: number;
-  status?: string | null;
-}
-
 // contracts/traces-internal-api.md's GET /api/internal/traces/{id} — {id} is transactions.id, not
 // the raw trace_id (mirrors Module 2's issues.id-keyed detail route). linkedErrors is [] rather
 // than omitted when no error shares this transaction's trace_id (spec FR-009's "absent, not an
@@ -96,7 +86,7 @@ tracesRoutes.get("/:id", async (c) => {
 
   const transaction = await c.env.DB
     .prepare(
-      `SELECT id, project_id, trace_id, name, op, duration_ms, start_timestamp, started_at, spans_json
+      `SELECT id, project_id, trace_id, sdk_event_id, name, op, duration_ms, start_timestamp, started_at, spans_json
        FROM transactions WHERE id = ?1 AND project_id = ?2`,
     )
     .bind(id, project.id)
@@ -106,12 +96,19 @@ tracesRoutes.get("/:id", async (c) => {
     return c.text("Not Found", 404);
   }
 
-  let spans: StoredSpan[] = [];
-  try {
-    spans = JSON.parse(transaction.spans_json) as StoredSpan[];
-  } catch {
-    spans = []; // malformed spans_json never fails the whole transaction view (spec.md Edge Cases)
-  }
+  // Streamed spans that arrived apart from this transaction (issue #225).
+  const { results: batches } = await c.env.DB
+    .prepare(
+      `SELECT spans_json FROM span_batches
+       WHERE project_id = ?1 AND segment_id = ?2 AND trace_id = ?3
+       ORDER BY received_at LIMIT ${MAX_SPAN_BATCHES}`,
+    )
+    .bind(transaction.project_id, transaction.sdk_event_id, transaction.trace_id)
+    .all<{ spans_json: string }>();
+  const spans = mergeSpans([
+    transaction.spans_json,
+    ...(batches ?? []).map((batch) => batch.spans_json),
+  ]);
 
   const { results: linkedErrors } = await c.env.DB
     .prepare(

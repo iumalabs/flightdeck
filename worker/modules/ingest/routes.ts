@@ -9,12 +9,14 @@ import {
   isFeedbackItem,
   isLogItem,
   isSessionItem,
+  isSpanItem,
   isTransactionItem,
   parseEnvelope,
   parseEventPayload,
   parseFeedbackPayload,
   parseLogPayload,
   parseSessionPayload,
+  parseSpanPayload,
   parseTransactionPayload,
   skippedItemTypes,
 } from "./envelope.ts";
@@ -30,7 +32,8 @@ import { notifyIssue } from "../alerts/notify.ts";
 import type { TelegramEnv } from "../alerts/telegram.ts";
 import { insertWidgetFeedback } from "../feedback/ingest.ts";
 import type { EventPayload } from "./types.ts";
-import type { QueuedTransaction } from "./trace-consumer.ts";
+import { splitStreamedSpans } from "./streamed-spans.ts";
+import type { QueuedSpanBatch, QueuedTransaction } from "./trace-consumer.ts";
 import type { QueuedLogBatch, RawLogRecord } from "./log-consumer.ts";
 import { normalizeRecord } from "./log-consumer.ts";
 import type { RateLimiter } from "../../durable-objects/rate-limiter.ts";
@@ -41,7 +44,7 @@ interface Env extends TelegramEnv {
   SOURCE_MAPS: R2Bucket;
   RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   LIVE_TAIL: DurableObjectNamespace<LiveTail>;
-  TRACE_INGEST: Queue<QueuedTransaction>;
+  TRACE_INGEST: Queue<QueuedTransaction | QueuedSpanBatch>;
   LOG_INGEST: Queue<QueuedLogBatch>;
 }
 
@@ -199,6 +202,17 @@ async function handleEnvelope(c: Context<{ Bindings: Env }, EnvelopeRoutePath>) 
     }
   }
 
+  // So do streamed spans: an SDK sends the spans of a long trace every few seconds.
+  if (envelope.items.some(isSpanItem)) {
+    const limiter = c.env.RATE_LIMITER.get(c.env.RATE_LIMITER.idFromName(`${sentryKey}:span`));
+    const { allowed, retryAfterSeconds } = await limiter.checkAndIncrement();
+    if (!allowed) {
+      return c.text("Too Many Requests", 429, {
+        "X-Sentry-Rate-Limits": `${retryAfterSeconds}:span:key`,
+      });
+    }
+  }
+
   const skipped = skippedItemTypes(envelope.items);
   if (skipped.length > 0) {
     console.warn(`ingest: skipped items of type ${skipped.join(", ")} for project ${project.id}`);
@@ -297,6 +311,15 @@ async function processItem(
     const itemType = item.header.type === "session" ? "session" : "sessions";
     const outcomes = extractSessionOutcomes(itemType, payload);
     await recordSessions(c.env.DB, project.id, outcomes);
+    return;
+  }
+
+  if (isSpanItem(item)) {
+    const { messages, dropped } = splitStreamedSpans(project.id, parseSpanPayload(item));
+    if (dropped > 0) {
+      console.warn(`ingest: dropped ${dropped} spans for project ${project.id}`);
+    }
+    await Promise.all(messages.map((message) => c.env.TRACE_INGEST.send(message)));
     return;
   }
 
