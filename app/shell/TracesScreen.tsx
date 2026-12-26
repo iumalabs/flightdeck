@@ -15,6 +15,8 @@ interface Operation {
   latestTransactionId: string;
 }
 
+const ALL_RELEASES = "";
+
 type SortField = "name" | "p50Ms" | "p95Ms" | "count";
 type SortDirection = "ascending" | "descending";
 
@@ -27,12 +29,25 @@ const COLUMNS: { field: SortField; label: string; first: SortDirection }[] = [
 ];
 
 export function TracesScreen({ projectId }: { projectId: string | null }) {
-  const request = useApi<{ operations: Operation[] }>(withProject("/traces", projectId));
+  const [release, setRelease] = useStoredState<string>(
+    `flightdeck.traces.release.${projectId}`,
+    ALL_RELEASES,
+  );
+  const request = useApi<{ operations: Operation[]; releases: string[] }>(
+    withProject(
+      release ? `/traces?release=${encodeURIComponent(release)}` : "/traces",
+      projectId,
+    ),
+    { keepWithin: `traces-${projectId}` },
+  );
   const [search, setSearch] = useStoredState<string>("flightdeck.traces.search", "");
   const [field, setField] = useState<SortField>("p95Ms");
   const [direction, setDirection] = useState<SortDirection>("descending");
 
   const operations = request.data?.operations ?? [];
+  // The chosen release stays in the list after its last trace is deleted.
+  const releases = request.data?.releases ?? [];
+  const releaseOptions = release && !releases.includes(release) ? [release, ...releases] : releases;
   const query = search.trim().toLowerCase();
   const visible = operations
     .filter((item) => !query || `${item.name} ${item.op ?? ""}`.toLowerCase().includes(query))
@@ -54,6 +69,15 @@ export function TracesScreen({ projectId }: { projectId: string | null }) {
     if (request.loading) return <Loading rows={6} />;
     if (request.error) {
       return <LoadError what="traces" error={request.error} onRetry={request.reload} />;
+    }
+    if (operations.length === 0 && release) {
+      return (
+        <Empty
+          title="No traces of this release"
+          body="Traces are deleted after 30 days."
+          action={<Button onClick={() => setRelease(ALL_RELEASES)}>Show all releases</Button>}
+        />
+      );
     }
     if (operations.length === 0) {
       return (
@@ -123,10 +147,12 @@ export function TracesScreen({ projectId }: { projectId: string | null }) {
       <PageHeader
         title="Traces"
         subtitle={operations.length > 0
-          ? `${plural(visible.length, "operation")}. Each opens its latest trace.`
+          ? `${plural(visible.length, "operation")} in ${
+            release ? "the last 30 days of this release" : "the last 24 hours"
+          }. Each opens its latest trace.`
           : undefined}
       />
-      {operations.length > 0 && (
+      {(operations.length > 0 || releaseOptions.length > 0) && (
         <div className="fd-toolbar">
           <input
             type="search"
@@ -136,6 +162,19 @@ export function TracesScreen({ projectId }: { projectId: string | null }) {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
+          {releaseOptions.length > 0 && (
+            <select
+              className="fd-select"
+              aria-label="Release"
+              value={release}
+              onChange={(event) => setRelease(event.target.value)}
+            >
+              <option value={ALL_RELEASES}>All releases</option>
+              {releaseOptions.map((version) => (
+                <option key={version} value={version}>{version}</option>
+              ))}
+            </select>
+          )}
         </div>
       )}
       {renderList()}
