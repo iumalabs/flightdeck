@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.18.0](https://github.com/iumalabs/flightdeck/compare/v0.17.0...v0.18.0) (2026-12-26)
+
+
+### Features
+
+* **ingest:** log the type of envelope items that are skipped ([#228](https://github.com/iumalabs/flightdeck/issues/228)) ([8ae70f8](https://github.com/iumalabs/flightdeck/commit/8ae70f8b68910314418ae6d3e2a5595bf3f1f8e4))
+* **ingest:** store the streamed spans of Sentry SDK 11 ([#230](https://github.com/iumalabs/flightdeck/issues/230)) ([7b9e6c1](https://github.com/iumalabs/flightdeck/commit/7b9e6c110c721597c8bbaa8b29b47b309e11a615))
+* **ui:** show the app version in the footer ([#221](https://github.com/iumalabs/flightdeck/issues/221)) ([2c39422](https://github.com/iumalabs/flightdeck/commit/2c39422308aca1deee9792710c0aa2fbff002281))
+
+
+### Bug Fixes
+
+* **releases:** count sessions with status "unhandled" as crashed ([#229](https://github.com/iumalabs/flightdeck/issues/229)) ([921b5b2](https://github.com/iumalabs/flightdeck/commit/921b5b24ecb4ccffa78b58e7c5ead18f954f8bc8))
+
 ## [0.17.0](https://github.com/iumalabs/flightdeck/compare/v0.16.2...v0.17.0) (2026-12-25)
 
 
