@@ -1,5 +1,11 @@
-import { originalPositionFor, TraceMap, traceSegment } from "@jridgewell/trace-mapping";
+import {
+  originalPositionFor,
+  sourceContentFor,
+  TraceMap,
+  traceSegment,
+} from "@jridgewell/trace-mapping";
 import { parseDebugId } from "../releases/debug-id.ts";
+import { calledName, functionName, lineOfFrame } from "./source-text.ts";
 import type { DebugImage, StackFrame } from "./types.ts";
 
 // research.md §6 (specs/002-error-monitoring) — @jridgewell/trace-mapping's Workers-runtime
@@ -21,9 +27,14 @@ export async function resolveStackTrace(
 ): Promise<StackFrame[]> {
   const debugIdKeys = await findDebugIdKeys(db, projectId, frames, images);
   const tracerCache = new Map<string, TraceMap | null>();
+  const sourceCache = new Map<string, string[] | undefined>();
   const resolved: StackFrame[] = [];
+  // The function that the previous frame calls: frames are listed from the outermost one inwards.
+  let nextCalled: string | undefined;
 
   for (const frame of frames) {
+    const called = nextCalled;
+    nextCalled = undefined;
     const { filename, lineno, colno } = frame;
     // The lookup throws for a position that cannot exist.
     if (!filename || !isIntegerFrom(1, lineno) || !isIntegerFrom(0, colno)) {
@@ -51,12 +62,28 @@ export async function resolveStackTrace(
       continue;
     }
 
+    // Two maps can have different files of the same name.
+    const sourceKey = `${filename}\n${original.source}`;
+    let lines = sourceCache.get(sourceKey);
+    if (!sourceCache.has(sourceKey)) {
+      lines = sourceContentFor(tracer, original.source)?.split(/\r?\n/);
+      sourceCache.set(sourceKey, lines);
+    }
+    nextCalled = (lines && calledName(lines, original.line, original.column)) ??
+      original.name ?? undefined;
+
     resolved.push({
       ...frame,
       filename: original.source,
       lineno: original.line,
       colno: original.column + 1,
-      function: original.name ?? frame.function,
+      function: lines
+        ? functionName(lines, original.line, called, frame.function)
+        : called ?? frame.function,
+      // Those that an SDK sends are of the minified file.
+      context_line: lines && lineOfFrame(lines, original.line, original.column),
+      pre_context: undefined,
+      post_context: undefined,
       resolved: true,
     });
   }

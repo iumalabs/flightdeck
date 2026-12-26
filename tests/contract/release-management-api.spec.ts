@@ -95,6 +95,7 @@ test("a `~/`-prefixed sentry-cli upload resolves a frame whose filename is a ful
     sources: ["app.js"],
     names: [resolvedName],
     mappings: "AAAAA",
+    sourcesContent: [`${resolvedName}();`],
   });
   const upload = await request.post(
     `/api/0/projects/anyorg/1/releases/${version}/files/`,
@@ -154,13 +155,13 @@ test("a `~/`-prefixed sentry-cli upload resolves a frame whose filename is a ful
   });
   const detailBody = await detail.json() as {
     latestEvent: {
-      stacktrace: { frames: { resolved: boolean; filename: string; function: string }[] };
+      stacktrace: { frames: { resolved: boolean; filename: string; context_line: string }[] };
     };
   };
   const frame = detailBody.latestEvent.stacktrace.frames[0];
   expect(frame.resolved).toBe(true);
   expect(frame.filename).toBe("app.js");
-  expect(frame.function).toBe(resolvedName);
+  expect(frame.context_line).toBe(`${resolvedName}();`);
 });
 
 test("a repeated 'releases new' for the same version is a no-op, not a duplicate", async ({ request }) => {

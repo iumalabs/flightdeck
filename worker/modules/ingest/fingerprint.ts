@@ -25,6 +25,15 @@ function messageText(event: EventPayload): string {
   return "unknown";
 }
 
+// Of a frame from a source map, the text of the original line: the names of functions change with every
+// build, and line numbers whenever the code above changes (issue #244).
+function frameSignature(frame: StackFrame): string {
+  if (frame.resolved) {
+    return `${frame.filename}:${frame.context_line?.trim() || `line ${frame.lineno}`}`;
+  }
+  return `${frame.module ?? frame.filename ?? "?"}:${frame.function ?? "?"}`;
+}
+
 export function computeFingerprint(event: EventPayload): string {
   if (event.fingerprint && event.fingerprint.length > 0) {
     return event.fingerprint.join("|");
@@ -34,7 +43,7 @@ export function computeFingerprint(event: EventPayload): string {
   const frames = exceptionValue?.stacktrace?.frames;
   if (exceptionValue && frames && frames.length > 0) {
     const signature = relevantFrames(frames)
-      .map((f) => `${f.module ?? f.filename ?? "?"}:${f.function ?? "?"}`)
+      .map(frameSignature)
       .join(">");
     return `stack:${exceptionValue.type ?? "Error"}:${signature}`;
   }

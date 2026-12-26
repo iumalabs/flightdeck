@@ -82,7 +82,8 @@ Deno.test("resolveStackTrace resolves a minified position to the original source
   assertEquals(resolved.filename, "app.js");
   assertEquals(resolved.lineno, 1);
   assertEquals(resolved.colno, 1);
-  assertEquals(resolved.function, "render");
+  // Without the source in the map, only the call in the frame outside this one could tell the name.
+  assertEquals(resolved.function, "n");
 });
 
 Deno.test("resolveStackTrace resolves a second line's position without a name", async () => {
@@ -294,7 +295,7 @@ Deno.test("resolveStackTrace finds a map by debug id, without a release or a mat
   const resolve = debugIdFixture();
   const image = { type: "sourcemap", code_file: "app.min.js", debug_id: DEBUG_ID.toUpperCase() };
   const [byName] = await resolve(minifiedFrame(), [image]);
-  assertEquals([byName.resolved, byName.function], [true, "render"]);
+  assertEquals([byName.resolved, byName.filename], [true, "app.js"]);
 
   const url = "https://app.example.com/app.min.js";
   const [byPath] = await resolve(minifiedFrame({ abs_path: url }), [{ ...image, code_file: url }]);
@@ -336,9 +337,9 @@ Deno.test("resolveStackTrace does not take the mapping that starts one column la
     minifiedFrame({ colno: 2 }),
   ]);
 
-  assertEquals(resolved.map((f) => [f.function, f.lineno, f.colno]), [
-    ["first", 1, 1],
-    ["second", 2, 1],
+  assertEquals(resolved.map((f) => [f.lineno, f.colno]), [
+    [1, 1],
+    [2, 1],
   ]);
 });
 
@@ -370,4 +371,30 @@ Deno.test("resolveStackTrace leaves a frame with an impossible position unresolv
     const [resolved] = await resolveStackTrace(db, r2, "demo", "1.0.0", [frame]);
     assertEquals(resolved.resolved, false);
   }
+});
+
+Deno.test("resolveStackTrace takes the name of a function from the call outside it, and shows the source (issue #244)", async () => {
+  const db = new FakeD1({
+    r2_object_key: "demo/1.0.0/abc",
+    minified_path_pattern: "app.min.js",
+  }) as unknown as D1Database;
+  const source = "function countItems(cart) {\n  return cart.items.length;\n}\ncountItems({});";
+  // Generated line 1 is `length` on line 2, generated line 2 the call on line 4.
+  const map = {
+    version: 3,
+    sources: ["app.ts"],
+    sourcesContent: [source],
+    names: [],
+    mappings: "AACoB;AAEpB",
+  };
+  const r2 = new FakeR2(new Map([["demo/1.0.0/abc", map]])) as unknown as R2Bucket;
+
+  const resolved = await resolveStackTrace(db, r2, "demo", "1.0.0", [
+    minifiedFrame({ function: "?", lineno: 2 }),
+    minifiedFrame({ function: "dg", pre_context: ["minified"] }),
+  ]);
+  assertEquals(resolved.map((f) => [f.function, f.lineno, f.context_line, f.pre_context]), [
+    [undefined, 4, "countItems({});", undefined],
+    ["countItems", 2, "  return cart.items.length;", undefined],
+  ]);
 });

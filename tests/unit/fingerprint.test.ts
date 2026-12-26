@@ -4,7 +4,7 @@ import {
   deriveCulprit,
   deriveTitle,
 } from "../../worker/modules/ingest/fingerprint.ts";
-import type { EventPayload } from "../../worker/modules/ingest/types.ts";
+import type { EventPayload, StackFrame } from "../../worker/modules/ingest/types.ts";
 
 const STACK_EVENT: EventPayload = {
   exception: {
@@ -102,4 +102,38 @@ Deno.test("deriveCulprit names the innermost in-app frame", () => {
 
 Deno.test("deriveCulprit returns null when there's no stack trace", () => {
   assertEquals(deriveCulprit({ message: "disk full" }), null);
+});
+
+Deno.test("computeFingerprint groups frames from a source map by their source, whatever the build named them (issue #244)", () => {
+  const event = (frame: Partial<StackFrame>): EventPayload => ({
+    exception: {
+      values: [{
+        type: "TypeError",
+        stacktrace: {
+          frames: [{
+            filename: "src/cart.ts",
+            function: "dg",
+            lineno: 7,
+            context_line: "  return cart.items.length;",
+            resolved: true,
+            ...frame,
+          }],
+        },
+      }],
+    },
+  });
+  const first = computeFingerprint(event({}));
+  assertEquals(computeFingerprint(event({ function: "fg", lineno: 15 })), first);
+  assertNotEquals(computeFingerprint(event({ context_line: "  cart.pay();" })), first);
+
+  // Without the source, a wrong split is better than hiding one error behind another.
+  const noSource = { context_line: undefined };
+  assertNotEquals(
+    computeFingerprint(event(noSource)),
+    computeFingerprint(event({ ...noSource, lineno: 15 })),
+  );
+  assertEquals(
+    computeFingerprint(event(noSource)),
+    computeFingerprint(event({ ...noSource, function: "fg" })),
+  );
 });
