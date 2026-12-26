@@ -9,6 +9,7 @@ import { Trend } from "../ui/Trend.tsx";
 import type { TrendPoint } from "../ui/Trend.tsx";
 import { IssueList } from "./IssueRow.tsx";
 import type { Issue } from "./IssueRow.tsx";
+import { ReleaseName } from "./ReleaseName.tsx";
 import { pathFor } from "./paths.ts";
 
 interface Check {
@@ -20,6 +21,7 @@ interface Check {
 interface Release {
   id: string;
   version: string;
+  firstSeen: string;
   crashFreeSessionRate: number | null;
 }
 
@@ -46,7 +48,7 @@ interface IssueSummary {
 }
 
 function Tile(
-  { href, label, value, note }: { href: string; label: string; value: string; note?: ReactNode },
+  { href, label, value, note }: { href: string; label: string; value: ReactNode; note?: ReactNode },
 ) {
   return (
     <Link href={href} className="fd-card fd-tile">
@@ -58,7 +60,7 @@ function Tile(
 }
 
 // A failed secondary request shows as a dash, never as zero.
-function valueOf<T>(state: ApiState<T>, read: (data: T) => string): string {
+function valueOf<T>(state: ApiState<T>, read: (data: T) => ReactNode): ReactNode {
   return state.data ? read(state.data) : state.loading ? "…" : "–";
 }
 
@@ -142,7 +144,8 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
       : []),
   ];
 
-  const crashFree = releasesRequest.data?.releases[0]?.crashFreeSessionRate ?? null;
+  const latestRelease = releasesRequest.data?.releases[0];
+  const crashFree = latestRelease?.crashFreeSessionRate ?? null;
   const operations = tracesRequest.data?.operations ?? [];
   const messages = (feedbackRequest.data?.feedback ?? []).slice(0, 3);
 
@@ -188,8 +191,16 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
         <Tile
           href={pathFor("releases")}
           label="Latest release"
-          value={valueOf(releasesRequest, ({ releases }) => releases[0]?.version ?? "None")}
-          note={crashFree !== null && `${formatPercent(crashFree)} crash-free sessions`}
+          value={valueOf(
+            releasesRequest,
+            () => latestRelease ? <ReleaseName version={latestRelease.version} /> : "None",
+          )}
+          note={latestRelease && (
+            <>
+              First seen <TimeAgo value={latestRelease.firstSeen} />
+              {crashFree !== null && `, ${formatPercent(crashFree)} crash-free sessions`}
+            </>
+          )}
         />
         <Tile
           href={pathFor("feedback")}

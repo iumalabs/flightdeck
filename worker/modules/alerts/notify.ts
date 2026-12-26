@@ -1,3 +1,4 @@
+import { releaseLabel } from "../releases/commit-name.ts";
 import { sendMessage } from "./telegram.ts";
 import type { Message, TelegramEnv } from "./telegram.ts";
 
@@ -73,7 +74,11 @@ export async function notifyIssue(
     }
 
     const heading = alert.kind === "new" ? "New issue in" : "Resolved issue came back in";
-    const details = [alert.level, alert.environment, alert.release].filter(Boolean).join(" · ");
+    const details = [
+      alert.level,
+      alert.environment,
+      alert.release && releaseLabel(alert.release),
+    ].filter(Boolean).join(" · ");
     await deliver(env, projectId, chat.chat_id, {
       text: [
         `${heading} ${chat.project_name}`,

@@ -2,11 +2,13 @@ import { useApi, withProject } from "../lib/use-api.ts";
 import { Link } from "../lib/navigation.tsx";
 import { formatCount, formatPercent, plural } from "../lib/format.ts";
 import { Badge, Empty, LoadError, Loading, PageHeader, TimeAgo } from "../ui/ui.tsx";
+import { ReleaseName } from "./ReleaseName.tsx";
 import { pathFor } from "./paths.ts";
 
 interface Release {
   id: string;
   version: string;
+  firstSeen: string;
   dateReleased: string | null;
   adoptionPercent: number | null;
   crashFreeSessionRate: number | null;
@@ -49,7 +51,7 @@ export function ReleasesScreen({ projectId }: { projectId: string | null }) {
               <tr key={release.id}>
                 <td>
                   <Link href={pathFor("releases", release.id)} className="fd-row-link fd-mono">
-                    {release.version}
+                    <ReleaseName version={release.version} />
                   </Link>
                   <div className="fd-muted">
                     {release.dateReleased
@@ -58,7 +60,12 @@ export function ReleasesScreen({ projectId }: { projectId: string | null }) {
                           Released <TimeAgo value={release.dateReleased} />
                         </>
                       )
-                      : <Badge>Not finalized</Badge>}
+                      : (
+                        <>
+                          First seen <TimeAgo value={release.firstSeen} />{" "}
+                          <Badge>Not finalized</Badge>
+                        </>
+                      )}
                   </div>
                 </td>
                 <td className="fd-num" data-label="Adoption">

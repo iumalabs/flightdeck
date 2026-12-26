@@ -26,6 +26,7 @@ import {
 import { BundleError, MAX_SOURCE_MAP_BYTES, readSourceMaps } from "./source-bundle.ts";
 import { storeSourceMaps } from "./source-maps.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
+import { repositoryUrl } from "./commit-name.ts";
 
 interface Env {
   DB: D1Database;
@@ -676,6 +677,7 @@ async function computeReleaseFigures(
 interface ReleaseRow2 {
   id: string;
   version: string;
+  created_at: string;
   date_released: string | null;
 }
 
@@ -685,7 +687,7 @@ releasesInternalRoutes.get("/", async (c) => {
 
   const { results } = await c.env.DB
     .prepare(
-      `SELECT id, version, date_released FROM releases WHERE project_id = ?1 ORDER BY created_at DESC`,
+      `SELECT id, version, created_at, date_released FROM releases WHERE project_id = ?1 ORDER BY created_at DESC`,
     )
     .bind(project.id)
     .all<ReleaseRow2>();
@@ -700,6 +702,7 @@ releasesInternalRoutes.get("/", async (c) => {
       return {
         id: row.id,
         version: row.version,
+        firstSeen: row.created_at,
         dateReleased: row.date_released,
         adoptionPercent: figures.overallAdoption,
         crashFreeSessionRate: figures.overallCrashFreeSession,
@@ -732,7 +735,9 @@ releasesInternalRoutes.get("/:id", async (c) => {
   if (!project) return c.text("Not Found", 404);
 
   const release = await c.env.DB
-    .prepare(`SELECT id, version, date_released FROM releases WHERE id = ?1 AND project_id = ?2`)
+    .prepare(
+      `SELECT id, version, created_at, date_released FROM releases WHERE id = ?1 AND project_id = ?2`,
+    )
     .bind(id, project.id)
     .first<ReleaseRow2>();
   if (!release) return c.text("Not Found", 404);
@@ -758,6 +763,8 @@ releasesInternalRoutes.get("/:id", async (c) => {
   return c.json({
     id: release.id,
     version: release.version,
+    firstSeen: release.created_at,
+    repositoryUrl: await repositoryUrl(c.env.DB, project.id),
     dateReleased: release.date_released,
     environments: figures.perEnvironment,
     commits: (commits ?? []).map((r) => ({ sha: r.sha, message: r.message, author: r.author })),

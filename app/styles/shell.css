@@ -872,6 +872,23 @@ th[aria-sort] .fd-sort {
   line-height: 1.2;
 }
 
+/* The word "commit" before a hash. */
+.fd-release-kind {
+  color: var(--fg2);
+  font-family: var(--font-body);
+  font-weight: 400;
+}
+
+.fd-tile-value .fd-release-kind {
+  font-size: 15px;
+}
+
+/* .fd-mono sets the size of body text. */
+.fd-h1 .fd-mono,
+.fd-tile-value .fd-mono {
+  font-size: 0.8em;
+}
+
 .fd-columns {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
