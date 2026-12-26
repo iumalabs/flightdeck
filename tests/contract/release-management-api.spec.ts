@@ -125,7 +125,7 @@ test("a `~/`-prefixed sentry-cli upload resolves a frame whose filename is a ful
             filename: "https://myapp.example.com/static/js/app.min.js",
             function: "t",
             lineno: 1,
-            colno: 0,
+            colno: 1,
           }],
         },
       }],

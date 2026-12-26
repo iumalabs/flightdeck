@@ -1,4 +1,4 @@
-import { originalPositionFor, TraceMap } from "@jridgewell/trace-mapping";
+import { originalPositionFor, TraceMap, traceSegment } from "@jridgewell/trace-mapping";
 import { parseDebugId } from "../releases/debug-id.ts";
 import type { DebugImage, StackFrame } from "./types.ts";
 
@@ -24,23 +24,28 @@ export async function resolveStackTrace(
   const resolved: StackFrame[] = [];
 
   for (const frame of frames) {
-    if (!frame.filename || frame.lineno == null || frame.colno == null) {
+    const { filename, lineno, colno } = frame;
+    // The lookup throws for a position that cannot exist.
+    if (!filename || !isIntegerFrom(1, lineno) || !isIntegerFrom(0, colno)) {
       resolved.push({ ...frame, resolved: false });
       continue;
     }
 
-    let tracer = tracerCache.get(frame.filename);
+    let tracer = tracerCache.get(filename);
     if (tracer === undefined) {
-      tracer = await readTracer(r2, debugIdKeys.get(frame.filename) ?? []) ??
-        (release ? await loadTracer(db, r2, projectId, release, frame.filename) : null);
-      tracerCache.set(frame.filename, tracer);
+      tracer = await readTracer(r2, debugIdKeys.get(filename) ?? []) ??
+        (release ? await loadTracer(db, r2, projectId, release, filename) : null);
+      tracerCache.set(filename, tracer);
     }
     if (!tracer) {
       resolved.push({ ...frame, resolved: false });
       continue;
     }
 
-    const original = originalPositionFor(tracer, { line: frame.lineno, column: frame.colno });
+    const original = originalPositionFor(tracer, {
+      line: lineno,
+      column: mappedColumn(tracer, lineno, colno),
+    });
     if (!original.source) {
       resolved.push({ ...frame, resolved: false });
       continue;
@@ -49,14 +54,31 @@ export async function resolveStackTrace(
     resolved.push({
       ...frame,
       filename: original.source,
-      lineno: original.line ?? frame.lineno,
-      colno: original.column ?? frame.colno,
+      lineno: original.line,
+      colno: original.column + 1,
       function: original.name ?? frame.function,
       resolved: true,
     });
   }
 
   return resolved;
+}
+
+/**
+ * The column to look up for a position in a stack frame. Columns count from 0 in a source map and from
+ * 1 in a stack frame (issue #241).
+ */
+function mappedColumn(tracer: TraceMap, lineno: number, colno: number): number {
+  const column = Math.max(colno - 1, 0);
+  const isMapped = (at: number) => traceSegment(tracer, lineno - 1, at)?.[0] === at;
+  // For a function that the bundler has put in place of its call, `function(){…}(arg)`, browsers
+  // report the last "(". It has no mapping of its own: the one before it is the end of the function,
+  // the one after it is the call.
+  return !isMapped(column) && isMapped(column + 1) ? column + 1 : column;
+}
+
+function isIntegerFrom(min: number, value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= min;
 }
 
 /** The object keys of the maps that belong to the debug id of each file, newest first. */
