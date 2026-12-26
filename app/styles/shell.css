@@ -27,6 +27,13 @@
   text-decoration: underline;
 }
 
+/* A link that looks like a button. */
+.fd-shell a.fd-button,
+.fd-shell a.fd-button:hover {
+  color: var(--fg);
+  text-decoration: none;
+}
+
 .fd-shell button,
 .fd-shell input,
 .fd-shell select {

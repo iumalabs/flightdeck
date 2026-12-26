@@ -21,6 +21,7 @@ import { formatValue, StackTrace } from "./StackTrace.tsx";
 import { EventBar, EventHistory } from "./IssueEvents.tsx";
 import type { Breadcrumb, EventDetails, IssueEvent } from "./IssueEvents.tsx";
 import { Link } from "../lib/navigation.tsx";
+import { newGithubIssueUrl } from "./github-issue.ts";
 import { ReleaseName } from "./ReleaseName.tsx";
 import { pathFor } from "./paths.ts";
 import { DetailPage } from "./DetailPage.tsx";
@@ -206,6 +207,23 @@ function IssueBody(
             )}
           {shown?.traceId && (
             <TraceButton key={shown.traceId} traceId={shown.traceId} onViewTrace={onViewTrace} />
+          )}
+          {issue.repositoryUrl && (
+            <a
+              className="fd-button"
+              href={newGithubIssueUrl(issue.repositoryUrl, {
+                ...issue,
+                environment: shown?.environment ?? null,
+                release: shown?.release ?? null,
+                frames,
+                url: `${location.origin}${withProject(pathFor("issues", issue.id), projectId)}`,
+              })}
+              target="_blank"
+              rel="noreferrer"
+              title="Opens a filled-in form on GitHub. Nothing is created until you submit it."
+            >
+              Create GitHub issue
+            </a>
           )}
           <LevelBadge level={issue.level} />
           {issue.status === "resolved" && <Badge tone="success">Resolved</Badge>}
