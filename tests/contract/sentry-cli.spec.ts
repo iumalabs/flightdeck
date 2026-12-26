@@ -48,7 +48,7 @@ function sourceMap(name: string, padding = "") {
     sources: ["src/main.ts"],
     names: [name],
     mappings: "AAAAA",
-    sourcesContent: [padding],
+    sourcesContent: [`${name}\n${padding}`],
   });
 }
 
@@ -102,7 +102,11 @@ async function sendError(
     `SELECT json_extract(payload, '$.exception.values[0].stacktrace.frames[0]') FROM events
      WHERE sdk_event_id = '${eventId}'`,
   );
-  return JSON.parse(frame as string) as { filename: string; function: string; resolved: boolean };
+  return JSON.parse(frame as string) as {
+    filename: string;
+    context_line: string;
+    resolved: boolean;
+  };
 }
 
 test("sourcemaps upload resolves stack frames, with and without a sourceMappingURL", async ({ request, baseURL }) => {
@@ -121,7 +125,7 @@ test("sourcemaps upload resolves stack frames, with and without a sourceMappingU
 
   for (const [file, name] of [["linked-a1.js", "linked"], ["hidden-b2.js", "hidden"]]) {
     const frame = await sendError(request, version, file);
-    expect(frame).toMatchObject({ resolved: true, function: name });
+    expect(frame).toMatchObject({ resolved: true, context_line: name });
     expect(frame.filename).toContain("src/main.ts");
   }
 
@@ -131,7 +135,7 @@ test("sourcemaps upload resolves stack frames, with and without a sourceMappingU
   await Deno.writeTextFile(`${dir}/assets/hidden-b2.js.map`, sourceMap("changed"));
   expect((await sentryCli(baseURL!, ["sourcemaps", "upload", "--release", version, dir])).code)
     .toBe(0);
-  expect((await sendError(request, version, "hidden-b2.js")).function).toBe("changed");
+  expect((await sendError(request, version, "hidden-b2.js")).context_line).toBe("changed");
   const [[count]] = await executeSql(
     `SELECT COUNT(*) FROM source_maps s JOIN releases r ON r.id = s.release_id
      WHERE r.version = '${version}'`,
@@ -153,7 +157,7 @@ test("sourcemaps upload sends a large bundle in several chunks", async ({ reques
   });
   const upload = await sentryCli(baseURL!, ["sourcemaps", "upload", "--release", version, dir]);
   expect(upload.output).toContain("File processing complete");
-  expect((await sendError(request, version, "two.js")).function).toBe("two");
+  expect((await sendError(request, version, "two.js")).context_line).toBe("two");
 });
 
 test("sourcemaps upload explains why it failed", async ({ baseURL }) => {
@@ -207,16 +211,18 @@ test("injected debug ids find the map without a release", async ({ request, base
 
   // Both builds have a file of the same name. The file may be served from another path.
   expect(await sendError(request, undefined, "moved.js", first.debugId))
-    .toMatchObject({ resolved: true, function: "first" });
-  expect((await sendError(request, "unknown", "app.js", second.debugId)).function).toBe("second");
+    .toMatchObject({ resolved: true, context_line: "first" });
+  expect((await sendError(request, "unknown", "app.js", second.debugId)).context_line).toBe(
+    "second",
+  );
   expect((await sendError(request, undefined, "app.js")).resolved).toBe(false);
 
   // With a release, both ways work.
   const version = `cli-injected-${id}`;
   const withRelease = ["sourcemaps", "upload", "--release", version, first.dir];
   expect((await sentryCli(baseURL!, withRelease)).code).toBe(0);
-  expect((await sendError(request, version, "app.js")).function).toBe("first");
-  expect((await sendError(request, undefined, "app.js", first.debugId)).function).toBe("first");
+  expect((await sendError(request, version, "app.js")).context_line).toBe("first");
+  expect((await sendError(request, undefined, "app.js", first.debugId)).context_line).toBe("first");
 });
 
 test("releases new, finalize, set-commits, list and deploys new succeed", async ({ baseURL }) => {

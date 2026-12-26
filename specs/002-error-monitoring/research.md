@@ -95,6 +95,11 @@ resolution (User Story 3) → compute fingerprint (this section) → upsert issu
 wrong (fingerprinting the raw minified trace) would fingerprint the same logical bug differently
 across minified builds, which spec.md's User Story 3 Acceptance Scenario 2 explicitly tests against.
 
+**Amended (issue #244)**: a frame resolved by a source map counts with its file and the text of its
+original line, not with its function. Maps do not say which function a position is in, so the name was
+often the minified one, which differs between builds. Without the source in the map, the line number is
+used.
+
 **Rationale**: Directly required by spec.md FR-003's design note and User Story 3 AC2 — this isn't a
 style choice, it's what makes cross-build grouping correct at all.
 

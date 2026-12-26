@@ -65,6 +65,7 @@ test("an uploaded map is actually used to resolve a subsequently ingested event'
     sources: ["app.js"],
     names: [resolvedName],
     mappings: "AAAAA",
+    sourcesContent: [`${resolvedName}();`],
   });
 
   const upload = await request.post(`/api/internal/v1/projects/${DEMO_PROJECT_ID}/source-maps`, {
@@ -122,7 +123,7 @@ test("an uploaded map is actually used to resolve a subsequently ingested event'
   const frame = detailBody.latestEvent.stacktrace.frames[0];
   expect(frame.resolved).toBe(true);
   expect(frame.filename).toBe("app.js");
-  expect(frame.function).toBe(resolvedName);
+  expect(frame.context_line).toBe(`${resolvedName}();`);
 });
 
 // issue #125's exact repro: a malformed/non-JSON uploaded source map must not permanently 500
@@ -241,6 +242,7 @@ test("deleting a source map removes it, and a corrected re-upload then resolves 
     sources: ["app.js"],
     names: [resolvedName],
     mappings: "AAAAA",
+    sourcesContent: [`${resolvedName}();`],
   });
   const goodUpload = await request.post(
     `/api/internal/v1/projects/${DEMO_PROJECT_ID}/source-maps`,
@@ -299,7 +301,7 @@ test("deleting a source map removes it, and a corrected re-upload then resolves 
   const frame = detailBody.latestEvent.stacktrace.frames[0];
   expect(frame.resolved).toBe(true);
   expect(frame.filename).toBe("app.js");
-  expect(frame.function).toBe(resolvedName);
+  expect(frame.context_line).toBe(`${resolvedName}();`);
 });
 
 test("deleting a source map that doesn't exist returns 404", async ({ request }) => {
