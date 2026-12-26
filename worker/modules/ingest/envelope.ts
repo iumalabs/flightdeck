@@ -139,3 +139,18 @@ export function parseFeedbackPayload(item: EnvelopeItem): Record<string, unknown
   const decoder = new TextDecoder();
   return parseJsonLine(item.payload, decoder);
 }
+
+// The distinct types of the items that ingest accepts but does not store, for the log. The type is
+// client input: anything but a short, plain name could carry customer data (constitution
+// Principle IX). "client_report" only counts what the SDK itself discarded and stays silent.
+export function skippedItemTypes(items: EnvelopeItem[]): string[] {
+  const types = items
+    .filter((item) =>
+      !isEventItem(item) && !isTransactionItem(item) && !isLogItem(item) &&
+      !isSessionItem(item) && !isFeedbackItem(item) && item.header.type !== "client_report"
+    )
+    .map(({ header: { type } }) =>
+      typeof type === "string" && /^[a-z_]{1,32}$/.test(type) ? type : "(unrecognized)"
+    );
+  return [...new Set(types)].slice(0, 10);
+}

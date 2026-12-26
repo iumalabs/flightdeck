@@ -16,6 +16,7 @@ import {
   parseLogPayload,
   parseSessionPayload,
   parseTransactionPayload,
+  skippedItemTypes,
 } from "./envelope.ts";
 import { computeFingerprint, deriveCulprit, deriveTitle } from "./fingerprint.ts";
 import { scrub, scrubLogRecord } from "./scrub.ts";
@@ -198,6 +199,11 @@ async function handleEnvelope(c: Context<{ Bindings: Env }, EnvelopeRoutePath>) 
     }
   }
 
+  const skipped = skippedItemTypes(envelope.items);
+  if (skipped.length > 0) {
+    console.warn(`ingest: skipped items of type ${skipped.join(", ")} for project ${project.id}`);
+  }
+
   // Each item succeeds or fails on its own. A shape this code can't handle is dropped like any
   // other unparseable item; an infrastructure failure still surfaces as a 500 once the remaining
   // items have had their chance. Only the error is logged, never the payload (Principle IX).
@@ -348,7 +354,7 @@ async function processItem(
     return;
   }
 
-  if (!isEventItem(item)) return; // other item types are accepted-and-skipped (research.md §2)
+  if (!isEventItem(item)) return; // other item types are accepted and skipped, see skippedItemTypes()
 
   const received = parseEventPayload(item) as EventPayload | null;
   if (!received || !received.event_id) return; // an unparseable/incomplete event item is dropped, not fatal to the rest of the envelope
