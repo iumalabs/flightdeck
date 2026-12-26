@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.19.0](https://github.com/iumalabs/flightdeck/compare/v0.18.0...v0.19.0) (2026-12-26)
+
+
+### Features
+
+* store and show the release of a transaction ([#235](https://github.com/iumalabs/flightdeck/issues/235)) ([3a2198e](https://github.com/iumalabs/flightdeck/commit/3a2198eeeef4a1b6bad2a0781806de412183b74f))
+* **ui:** show releases named after a commit as commits ([#237](https://github.com/iumalabs/flightdeck/issues/237)) ([c6df3e4](https://github.com/iumalabs/flightdeck/commit/c6df3e4a8b33cba49b367091e02f4d1928245da9))
+
+
+### Bug Fixes
+
+* **releases:** accept source maps and releases from the real sentry-cli ([#233](https://github.com/iumalabs/flightdeck/issues/233)) ([993c7d3](https://github.com/iumalabs/flightdeck/commit/993c7d3a9429a4894b9e4f4cf687fcf35223ef37))
+
 ## [0.18.0](https://github.com/iumalabs/flightdeck/compare/v0.17.0...v0.18.0) (2026-12-26)
 
 
