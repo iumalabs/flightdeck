@@ -1,5 +1,10 @@
 import { assertEquals } from "@std/assert";
-import { calledName, functionName, lineOfFrame } from "../../worker/modules/ingest/source-text.ts";
+import {
+  calledName,
+  functionName,
+  lineOfFrame,
+  linesAroundFrame,
+} from "../../worker/modules/ingest/source-text.ts";
 
 Deno.test("calledName reads the function that is called at a position", () => {
   const cases: [string, string | undefined][] = [
@@ -56,4 +61,17 @@ Deno.test("lineOfFrame cuts a very long line", () => {
   assertEquals(lineOfFrame(["a", "  b"], 2, 2), "  b");
   assertEquals(lineOfFrame(["x".repeat(500) + "y".repeat(500)], 1, 500), "y".repeat(200));
   assertEquals(lineOfFrame([], 1, 0), undefined);
+});
+
+Deno.test("linesAroundFrame returns up to five lines on each side", () => {
+  const lines = Array.from({ length: 20 }, (_, i) => `line ${i + 1}`);
+  const around = (lineno: number) => {
+    const { pre_context, post_context } = linesAroundFrame(lines, lineno);
+    return [pre_context.length, pre_context[0], post_context.length, post_context.at(-1)];
+  };
+  assertEquals(around(10), [5, "line 5", 5, "line 15"]);
+  assertEquals(around(1), [0, undefined, 5, "line 6"]);
+  assertEquals(around(3), [2, "line 1", 5, "line 8"]);
+  assertEquals(around(20), [5, "line 15", 0, undefined]);
+  assertEquals(linesAroundFrame(["x".repeat(500), "b"], 2).pre_context[0].length, 200);
 });
