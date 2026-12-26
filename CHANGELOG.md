@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/iumalabs/flightdeck/compare/v0.20.0...v0.21.0) (2026-12-26)
+
+
+### Features
+
+* **issues:** create a GitHub issue from an error with a prefilled form ([#255](https://github.com/iumalabs/flightdeck/issues/255)) ([e3d4f59](https://github.com/iumalabs/flightdeck/commit/e3d4f5901ed40cc318c88e72603151661c3931bc))
+
 ## [0.20.0](https://github.com/iumalabs/flightdeck/compare/v0.19.0...v0.20.0) (2026-12-26)
 
 
