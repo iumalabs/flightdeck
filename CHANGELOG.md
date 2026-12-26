@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.20.0](https://github.com/iumalabs/flightdeck/compare/v0.19.0...v0.20.0) (2026-12-26)
+
+
+### Features
+
+* **releases:** match source maps by debug id ([#242](https://github.com/iumalabs/flightdeck/issues/242)) ([e881d3d](https://github.com/iumalabs/flightdeck/commit/e881d3ded584514358c391d14517b52823f393fa))
+* **ui:** show commit releases as commits on traces ([#239](https://github.com/iumalabs/flightdeck/issues/239)) ([598c9df](https://github.com/iumalabs/flightdeck/commit/598c9df6fbc0d2c882f5e938ffe868f3e752b44a))
+
+
+### Bug Fixes
+
+* **ingest:** group errors with source maps across builds ([#248](https://github.com/iumalabs/flightdeck/issues/248)) ([a153fdc](https://github.com/iumalabs/flightdeck/commit/a153fdced56ed60603ee727391b629ecbf540669))
+* **ingest:** look up source maps with the right column ([#245](https://github.com/iumalabs/flightdeck/issues/245)) ([2e53afd](https://github.com/iumalabs/flightdeck/commit/2e53afd661b6e241797ea94bfebcdf0006a32fc5))
+* **ingest:** treat node_modules frames as library code ([#249](https://github.com/iumalabs/flightdeck/issues/249)) ([c6fd95f](https://github.com/iumalabs/flightdeck/commit/c6fd95fcbfd54f381ed8bf6459d221d05966f73c))
+
 ## [0.19.0](https://github.com/iumalabs/flightdeck/compare/v0.18.0...v0.19.0) (2026-12-26)
 
 
