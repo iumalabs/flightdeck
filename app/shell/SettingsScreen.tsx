@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { Session } from "../lib/use-session.ts";
 import { formatAbsolute } from "../lib/format.ts";
 import { useAction } from "../lib/use-action.ts";
+import type { Notice } from "../lib/use-action.ts";
 import { useApi } from "../lib/use-api.ts";
 import { DsnKey } from "./DsnKey.tsx";
 import {
@@ -12,6 +13,8 @@ import {
   Empty,
   Facts,
   Field,
+  LoadError,
+  Loading,
   PageHeader,
   Section,
 } from "../ui/ui.tsx";
@@ -290,83 +293,151 @@ function SourceMaps({ projectId }: { projectId: string }) {
   );
 }
 
-// The API records the result of GitHub's own installation flow and does not report the current
-// connection, so both actions are always offered.
-function GitHub({ projectId }: { projectId: string }) {
-  const { busy, notice, run } = useAction();
-  const [installationId, setInstallationId] = useState("");
-  const [owner, setOwner] = useState("");
-  const [repo, setRepo] = useState("");
+interface RepositoryConnection {
+  owner: string;
+  repo: string;
+  installationId: string | null;
+}
 
-  const connect = async (event: React.FormEvent) => {
-    event.preventDefault();
-    await run({
-      method: "POST",
-      path: `/projects/${projectId}/github/connect`,
-      body: { installationId: installationId.trim(), owner: owner.trim(), repo: repo.trim() },
-    }, {
+function GitHub({ projectId }: { projectId: string }) {
+  const path = `/projects/${projectId}/github`;
+  const request = useApi<{ connection: RepositoryConnection | null }>(path);
+  const { busy, notice, run } = useAction();
+
+  const connect = async (body: { owner: string; repo: string; installationId?: string }) => {
+    const connected = await run({ method: "POST", path: `${path}/connect`, body }, {
       success: "Repository connected.",
-      // The server checks the values with GitHub and explains what is wrong (issue #98).
+      // The server explains what is wrong with the values (issue #98).
       failure: (_status, text) => text || "Couldn't connect the repository. Try again.",
     });
+    if (connected) request.reload();
   };
 
-  const disconnect = () =>
-    run({ method: "DELETE", path: `/projects/${projectId}/github` }, {
+  const disconnect = async () => {
+    const disconnected = await run({ method: "DELETE", path }, {
       success: "Repository disconnected.",
       failure: "Couldn't disconnect the repository. Try again.",
     });
+    if (disconnected) request.reload();
+  };
 
+  const connection = request.data?.connection ?? null;
   return (
     <Section title="GitHub">
-      <form onSubmit={connect} className="fd-card fd-card-pad fd-form">
-        <div className="fd-muted">
-          Names the commit that likely caused an issue, and adds a button that fills in a GitHub
-          issue for you.
-        </div>
-        <div className="fd-fields">
-          <Field label="Installation ID">
-            <input
-              className="fd-input"
-              required
-              inputMode="numeric"
-              value={installationId}
-              onChange={(event) => setInstallationId(event.target.value)}
-            />
-          </Field>
-          <Field label="Owner">
-            <input
-              className="fd-input"
-              required
-              placeholder="iumalabs"
-              value={owner}
-              onChange={(event) => setOwner(event.target.value)}
-            />
-          </Field>
-          <Field label="Repository">
-            <input
-              className="fd-input"
-              required
-              placeholder="flightdeck"
-              value={repo}
-              onChange={(event) => setRepo(event.target.value)}
-            />
-          </Field>
-        </div>
-        <div>
-          <div className="fd-actions">
-            <Button type="submit" variant="primary" disabled={busy}>Connect repository</Button>
+      {request.loading && <Loading rows={1} />}
+      {request.error && (
+        <LoadError
+          what="the GitHub connection"
+          error={request.error}
+          onRetry={request.reload}
+        />
+      )}
+      {request.data && (
+        <GitHubForm
+          // Starts again from the stored values after each change.
+          key={JSON.stringify(connection)}
+          connection={connection}
+          busy={busy}
+          notice={notice}
+          onConnect={connect}
+          onDisconnect={disconnect}
+        />
+      )}
+    </Section>
+  );
+}
+
+function GitHubForm(
+  { connection, busy, notice, onConnect, onDisconnect }: {
+    connection: RepositoryConnection | null;
+    busy: boolean;
+    notice: Notice | null;
+    onConnect: (body: { owner: string; repo: string; installationId?: string }) => void;
+    onDisconnect: () => void;
+  },
+) {
+  const [owner, setOwner] = useState(connection?.owner ?? "");
+  const [repo, setRepo] = useState(connection?.repo ?? "");
+  const [installationId, setInstallationId] = useState(connection?.installationId ?? "");
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const id = installationId.trim();
+    onConnect({
+      owner: owner.trim(),
+      repo: repo.trim(),
+      ...(id ? { installationId: id } : {}),
+    });
+  };
+
+  const name = connection && `${connection.owner}/${connection.repo}`;
+  return (
+    <form onSubmit={submit} className="fd-card fd-card-pad fd-form">
+      {name
+        ? (
+          <div>
+            Connected to{" "}
+            <a href={`https://github.com/${name}`} target="_blank" rel="noreferrer">{name}</a>.{" "}
+            <span className="fd-muted">
+              {connection.installationId
+                ? "Suspect commits are on."
+                : "Open the link to check that the address is right."}
+            </span>
+          </div>
+        )
+        : (
+          <div className="fd-muted">
+            Adds a button to each issue that fills in a GitHub issue for you.
+          </div>
+        )}
+      <div className="fd-fields">
+        <Field label="Owner">
+          <input
+            className="fd-input"
+            required
+            placeholder="iumalabs"
+            value={owner}
+            onChange={(event) => setOwner(event.target.value)}
+          />
+        </Field>
+        <Field label="Repository">
+          <input
+            className="fd-input"
+            required
+            placeholder="flightdeck"
+            value={repo}
+            onChange={(event) => setRepo(event.target.value)}
+          />
+        </Field>
+      </div>
+      <Field
+        label="Installation ID (optional)"
+        hint="Also names the commit that likely caused an issue. Install FlightDeck's GitHub App for the repository first: the ID is the number at the end of the address of the installation's settings page on GitHub."
+      >
+        <input
+          className="fd-input"
+          inputMode="numeric"
+          value={installationId}
+          onChange={(event) => setInstallationId(event.target.value)}
+        />
+      </Field>
+      <div>
+        <div className="fd-actions">
+          <Button type="submit" variant="primary" disabled={busy}>
+            {connection ? "Save" : "Connect repository"}
+          </Button>
+          {connection && (
             <ConfirmButton
               label="Disconnect repository"
               confirmLabel="Confirm disconnect"
               disabled={busy}
-              onConfirm={disconnect}
+              onConfirm={onDisconnect}
             />
-          </div>
-          <ActionNotice notice={notice} />
+          )}
         </div>
-      </form>
-    </Section>
+        <ActionNotice notice={notice} />
+      </div>
+    </form>
   );
 }
 

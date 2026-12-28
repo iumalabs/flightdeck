@@ -174,6 +174,7 @@ export function AppShell({ session, signOut, navigate, pathname }: AppShellProps
         return detailId
           ? (
             <IssueDetailScreen
+              isAdmin={session.role === "admin"}
               key={detailId}
               issueId={detailId}
               eventId={eventId}

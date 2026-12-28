@@ -85,7 +85,7 @@ rejected).
 | `project_id` | INTEGER, PRIMARY KEY, REFERENCES projects(id) | One connection per project (spec FR-009: "exactly one"), so `project_id` is the primary key, not a separate `id`. |
 | `owner` | TEXT, NOT NULL | GitHub repository owner/org. |
 | `repo` | TEXT, NOT NULL | GitHub repository name. |
-| `installation_id` | TEXT, NOT NULL | GitHub App installation identifier — not a secret (research.md §10), used to mint short-lived tokens on demand. |
+| `installation_id` | TEXT, nullable (migration 0017, issue #257) | GitHub App installation identifier — not a secret (research.md §10), used to mint short-lived tokens on demand. Without it there are links to GitHub but no suspect commits. |
 | `connected_at` | TEXT, NOT NULL, DEFAULT `datetime('now')` | |
 
 **Validation rules**: no access token of any kind is stored here or anywhere else in D1 — see

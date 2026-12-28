@@ -204,3 +204,46 @@ Deno.test("POST /:id/github/connect still rejects malformed bodies before ever c
   assertEquals(res.status, 400);
   assertEquals(db.connections.length, 0);
 });
+
+Deno.test("POST /:id/github/connect needs no installation, and then does not ask GitHub (issue #257)", async () => {
+  const mock = mockFetchSequence([new Response("", { status: 500 })]);
+  try {
+    const db = new FakeD1();
+    const res = await postConnect(db, { owner: "iumalabs", repo: "odograph" });
+    assertEquals(res.status, 200);
+    assertEquals(mock.calls, []);
+    assertEquals(db.connections, [["1", "iumalabs", "odograph", null]]);
+    assertEquals(db.auditLog.length, 1);
+  } finally {
+    mock.restore();
+  }
+});
+
+Deno.test("POST /:id/github/connect rejects names that GitHub does not allow", async () => {
+  const valid = { owner: "iumalabs", repo: "odograph" };
+  for (
+    const wrong of [
+      { owner: "" },
+      { owner: "a/b" },
+      { owner: "-a" },
+      { owner: "a".repeat(40) },
+      { owner: "a\n" },
+      { repo: "" },
+      { repo: ".." },
+      { repo: "a/b" },
+      { repo: "a?b" },
+      { repo: "https://github.com/a/b" },
+      { repo: 1 },
+      { installationId: "" },
+      { installationId: "1/../2" },
+      { installationId: null },
+    ]
+  ) {
+    const db = new FakeD1();
+    const res = await postConnect(db, { ...valid, ...wrong });
+    assertEquals(res.status, 400, JSON.stringify(wrong));
+    assertEquals(db.connections.length, 0);
+  }
+  const db = new FakeD1();
+  assertEquals((await postConnect(db, { owner: "a-1", repo: ".github" })).status, 200);
+});

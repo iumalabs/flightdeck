@@ -43,7 +43,7 @@ const GITHUB_ENV = { GITHUB_APP_ID: "app-123", GITHUB_APP_PRIVATE_KEY: TEST_PRIV
 
 class FakeD1 {
   constructor(
-    private connection: { owner: string; repo: string; installation_id: string } | null,
+    private connection: { owner: string; repo: string; installation_id: string | null } | null,
   ) {}
 
   prepare = (sql: string) => {
@@ -184,6 +184,23 @@ Deno.test("lookupSuspectCommit returns null when filePath is absent", async () =
   const mock = mockFetchSequence([new Response("", { status: 200 })]);
   try {
     const result = await lookupSuspectCommit(db as unknown as D1Database, GITHUB_ENV, "1", null);
+    assertEquals(result, null);
+    assertEquals(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+Deno.test("lookupSuspectCommit does not call GitHub for a repository connected without the App", async () => {
+  const db = new FakeD1({ owner: "iumalabs", repo: "flightdeck", installation_id: null });
+  const mock = mockFetchSequence([new Response("", { status: 200 })]);
+  try {
+    const result = await lookupSuspectCommit(
+      db as unknown as D1Database,
+      GITHUB_ENV,
+      "1",
+      "CartSummary.tsx",
+    );
     assertEquals(result, null);
     assertEquals(mock.calls.length, 0);
   } finally {

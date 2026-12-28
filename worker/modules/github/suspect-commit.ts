@@ -10,7 +10,8 @@ export interface SuspectCommit {
 interface RepositoryConnectionRow {
   owner: string;
   repo: string;
-  installation_id: string;
+  /** Null when the repository was connected without the GitHub App. */
+  installation_id: string | null;
 }
 
 interface GitHubCommit {
@@ -43,7 +44,7 @@ export async function lookupSuspectCommit(
     )
     .bind(projectId)
     .first<RepositoryConnectionRow>();
-  if (!connection) return null;
+  if (!connection?.installation_id) return null;
 
   const token = await getInstallationToken(
     env.GITHUB_APP_ID,

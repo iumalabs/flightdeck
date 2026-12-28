@@ -85,13 +85,18 @@ release/`minifiedPathPattern` share one R2 key); writes an `audit_log` entry.
 
 **Response `200`**: empty body. **Response `404`**: no source map with that id in this project.
 
+## `GET /api/internal/projects/{id}/github`
+
+**Response `200`**:
+`{ "connection": { "owner": "string", "repo": "string", "installationId": "string | null" } | null }`.
+
 ## `POST /api/internal/projects/{id}/github/connect`
 
-Begins connecting a GitHub repository — the actual authorization happens via GitHub's own App
-installation flow (research.md §10); this endpoint records the result.
+Connects a GitHub repository. Links to GitHub only need `owner` and `repo` (issue #257). Suspect
+commits also need the installation ID of the GitHub App (research.md §10), which is checked with
+GitHub before anything is stored (issue #98).
 
-**Request**: `{ "installationId": "string", "owner": "string", "repo": "string" }` (values supplied
-by the GitHub App installation callback, not typed in by the user).
+**Request**: `{ "owner": "string", "repo": "string", "installationId"?: "string" }`.
 
 **Behavior**: upserts the project's single `repository_connections` row (spec FR-009: exactly one
 per project); writes an `audit_log` entry.

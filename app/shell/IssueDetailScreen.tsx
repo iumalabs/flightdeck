@@ -98,11 +98,12 @@ export interface IssueDetailScreenProps {
   /** Null for the latest event. */
   eventId: string | null;
   projectId: string | null;
+  isAdmin: boolean;
   onViewTrace: (traceId: string) => Promise<boolean>;
 }
 
 export function IssueDetailScreen(
-  { issueId, eventId, projectId, onViewTrace }: IssueDetailScreenProps,
+  { issueId, eventId, projectId, isAdmin, onViewTrace }: IssueDetailScreenProps,
 ) {
   const issuePath = `/issues/${encodeURIComponent(issueId)}`;
   const request = useApi<IssueDetail>(withProject(issuePath, projectId));
@@ -128,6 +129,7 @@ export function IssueDetailScreen(
           eventId={eventId}
           eventRequest={eventRequest}
           projectId={projectId}
+          isAdmin={isAdmin}
           busy={busy}
           notice={notice}
           onAction={act}
@@ -139,11 +141,12 @@ export function IssueDetailScreen(
 }
 
 function IssueBody(
-  { issue, eventId, eventRequest, projectId, busy, notice, onAction, onViewTrace }: {
+  { issue, eventId, eventRequest, projectId, isAdmin, busy, notice, onAction, onViewTrace }: {
     issue: IssueDetail;
     eventId: string | null;
     eventRequest: ApiState<IssueEvent>;
     projectId: string | null;
+    isAdmin: boolean;
     busy: boolean;
     notice: Notice | null;
     onAction: (action: Action) => void;
@@ -224,6 +227,15 @@ function IssueBody(
             >
               Create GitHub issue
             </a>
+          )}
+          {!issue.repositoryUrl && isAdmin && (
+            <Link
+              className="fd-button"
+              href={pathFor("settings", "integrations")}
+              title="Choose the repository, and you can create GitHub issues from here."
+            >
+              Connect GitHub
+            </Link>
           )}
           <LevelBadge level={issue.level} />
           {issue.status === "resolved" && <Badge tone="success">Resolved</Badge>}
