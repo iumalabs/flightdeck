@@ -46,9 +46,9 @@ jobs:
 
       # GitHub holds back workflows for a pull request that GITHUB_TOKEN created or updated until
       # somebody approves them, and CI is a required check. Starting a workflow with
-      # workflow_dispatch is exempt from that. The check belongs to the head commit of the branch, so
-      # it counts for the pull request. This step is the last one, so that a failure here cannot keep
-      # a release from being deployed.
+      # workflow_dispatch is exempt from that, and ci.yml then reports its result as a commit status,
+      # which counts for the pull request. This step is the last one, so that a failure here cannot
+      # keep a release from being deployed.
       - name: Run CI on the release pull request
         if: ${{ steps.release.outputs.pr }}
         env:

@@ -57,3 +57,26 @@ jobs:
         # Never fails the build (issue #104) — see scripts/check-changelog-current.ts's own header
         # comment for why this is a warning annotation, not a gate.
         run: deno task check:changelog
+
+  # GitHub does not count a run started by workflow_dispatch as a check of the pull request, but it
+  # does count a commit status (issue #252). A job of its own, so that the code being checked never
+  # runs with a token that can write statuses.
+  report:
+    name: report the result
+    needs: check
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+    runs-on: ${{ vars.RUNNER_MODE == 'hosted' && 'ubuntu-latest' || fromJSON('["self-hosted", "general"]') }}
+    permissions:
+      statuses: write
+    steps:
+      - name: Set the commit status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ needs.check.result == 'success' && 'success' || 'failure' }}
+        # The context is the name of the required check, which is the name of the job above.
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" --silent \
+            -f state="$STATE" \
+            -f context="fmt, lint, typecheck, test, build" \
+            -f description="CI started by release-please" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
