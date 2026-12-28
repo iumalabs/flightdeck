@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/iumalabs/flightdeck/compare/v0.21.0...v0.22.0) (2026-12-28)
+
+
+### Features
+
+* **github:** connect a repository without the GitHub App ([#258](https://github.com/iumalabs/flightdeck/issues/258)) ([4e6258e](https://github.com/iumalabs/flightdeck/commit/4e6258e224423d9cf4f41209cb1e56b89039bcb5))
+
 ## [0.21.0](https://github.com/iumalabs/flightdeck/compare/v0.20.0...v0.21.0) (2026-12-26)
 
 
