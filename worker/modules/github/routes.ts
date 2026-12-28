@@ -21,36 +21,52 @@ interface ConnectBody {
   repo?: string;
 }
 
-// contracts/internal-api.md's POST /api/internal/projects/{id}/github/connect — records the
-// result of GitHub's own App installation flow (research.md §10); FlightDeck never handles the
-// installation itself.
+// The names GitHub allows. They become part of links and of GitHub API paths.
+const OWNER = /^[a-z\d][a-z\d_-]{0,38}$/i;
+const REPO = /^(?!\.{1,2}$)[\w.-]{1,100}$/;
+
+githubRoutes.get("/:id/github", async (c) => {
+  const connection = await c.env.DB
+    .prepare(
+      `SELECT owner, repo, installation_id AS installationId
+       FROM repository_connections WHERE project_id = ?1`,
+    )
+    .bind(c.req.param("id"))
+    .first<{ owner: string; repo: string; installationId: string | null }>();
+  return c.json({ connection });
+});
+
+// contracts/internal-api.md's POST /api/internal/projects/{id}/github/connect. The installation ID
+// of the GitHub App is only needed for suspect commits (issue #257).
 githubRoutes.post("/:id/github/connect", async (c) => {
   const projectId = c.req.param("id");
   const body = await c.req.json().catch(() => null) as ConnectBody | null;
   if (
-    !body || typeof body.installationId !== "string" || typeof body.owner !== "string" ||
-    typeof body.repo !== "string"
+    !body || typeof body.owner !== "string" || typeof body.repo !== "string" ||
+    (body.installationId !== undefined && typeof body.installationId !== "string")
   ) {
     return c.text("Bad Request", 400);
   }
+  if (!OWNER.test(body.owner)) return c.text("This is not a valid GitHub owner.", 400);
+  if (!REPO.test(body.repo)) return c.text("This is not a valid repository name.", 400);
 
-  // issue #98 — confirm against GitHub's real API that the installation ID is genuine and that its
-  // token actually covers the given owner/repo before persisting anything. Never trust the shape
-  // check above alone; a well-formed string can still be a completely fabricated ID.
-  // Interpolated into a GitHub API path signed with the App's own credentials.
-  if (!/^\d+$/.test(body.installationId)) {
-    return c.text("The installation ID must be a number.", 400);
-  }
-
-  const verification = await verifyInstallationCoversRepo(
-    c.env.GITHUB_APP_ID,
-    c.env.GITHUB_APP_PRIVATE_KEY,
-    body.installationId,
-    body.owner,
-    body.repo,
-  );
-  if (!verification.ok) {
-    return c.text(verification.message, verification.status);
+  // issue #98: GitHub confirms that the installation exists and covers the repository before
+  // anything is stored. Without an installation there are no credentials to ask with.
+  if (body.installationId !== undefined) {
+    // Interpolated into a GitHub API path signed with the App's own credentials.
+    if (!/^\d+$/.test(body.installationId)) {
+      return c.text("The installation ID must be a number.", 400);
+    }
+    const verification = await verifyInstallationCoversRepo(
+      c.env.GITHUB_APP_ID,
+      c.env.GITHUB_APP_PRIVATE_KEY,
+      body.installationId,
+      body.owner,
+      body.repo,
+    );
+    if (!verification.ok) {
+      return c.text(verification.message, verification.status);
+    }
   }
 
   // spec FR-009: exactly one connection per project.
@@ -61,7 +77,7 @@ githubRoutes.post("/:id/github/connect", async (c) => {
        ON CONFLICT(project_id) DO UPDATE SET
          owner = ?2, repo = ?3, installation_id = ?4, connected_at = datetime('now')`,
     )
-    .bind(projectId, body.owner, body.repo, body.installationId)
+    .bind(projectId, body.owner, body.repo, body.installationId ?? null)
     .run();
 
   const identity = c.get("identity");
