@@ -44,9 +44,15 @@ suspect commit.
     "tags": {}, "contexts": {}
   } | null,
   "eventDataRetained": true,
-  "suspectCommit": { "sha": "string", "message": "string", "author": "string", "url": "string" } | null
+  "suspectCommit": { "sha": "string", "message": "string", "author": "string", "url": "string" } | null,
+  "repositoryUrl": "string|null",
+  "githubRepository": "string|null",
+  "githubIssue": { "number": 0, "url": "string" } | null
 }
 ```
+
+`githubRepository` is `owner/repo` when the project is connected through the GitHub App, so that
+FlightDeck can create an issue there. `githubIssue` is the one it created.
 
 `eventDataRetained` (spec.md's Edge Case "An issue's only recorded occurrence ages past the
 retention window" / FR-015): `false` only when `latestEvent` is `null` AND the issue's own
@@ -57,6 +63,22 @@ rather than "No stack trace recorded" / "No breadcrumbs recorded", which would o
 identically whether the data simply never existed or aged out.
 
 **Response `404`**: no issue with that id in the caller's project.
+
+## `POST /api/internal/issues/{id}/github-issue`
+
+Creates a GitHub issue as the GitHub App, with a text that the person has checked (issue #251).
+
+**Request**: `{ "repository": "owner/repo", "title": "string", "body": "string" }`. `repository` is
+the one the person was shown: the text was approved for its readers only.
+
+**Behavior**: reserves the row in `github_issues`, so that an issue never gets two GitHub issues;
+asks GitHub for a token that is only good for the issues of this repository; creates the issue;
+stores its number and writes an `audit_log` entry. A failure releases the reservation.
+
+**Response `201`**: `{ "number": 0, "url": "string" }`. **`400`**: a missing or too long text.
+**`404`**: no such issue in the project, or no GitHub App connected. **`409`**: there is a GitHub
+issue already, or another repository has been connected. **`502`**: GitHub refused or could not be
+reached; the body says why.
 
 ## `POST /api/internal/projects/{id}/source-maps`
 
@@ -93,7 +115,7 @@ release/`minifiedPathPattern` share one R2 key); writes an `audit_log` entry.
 ## `POST /api/internal/projects/{id}/github/connect`
 
 Connects a GitHub repository. Links to GitHub only need `owner` and `repo` (issue #257). Suspect
-commits also need the installation ID of the GitHub App (research.md §10), which is checked with
+commits and creating issues also need the installation ID of the GitHub App (research.md §10), which is checked with
 GitHub before anything is stored (issue #98).
 
 **Request**: `{ "owner": "string", "repo": "string", "installationId"?: "string" }`.

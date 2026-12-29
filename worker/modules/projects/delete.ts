@@ -17,6 +17,7 @@ const DELETE_STATEMENTS = [
   `DELETE FROM checks WHERE project_id = ?1`,
   `DELETE FROM feedback WHERE project_id = ?1`,
   `DELETE FROM events WHERE project_id = ?1`,
+  `DELETE FROM github_issues WHERE issue_id IN (SELECT id FROM issues WHERE project_id = ?1)`,
   `DELETE FROM issues WHERE project_id = ?1`,
   `DELETE FROM transactions WHERE project_id = ?1`,
   `DELETE FROM span_batches WHERE project_id = ?1`,

@@ -42,7 +42,8 @@ export const SETTINGS: Setting[] = [
   {
     key: "GITHUB_APP_ID",
     kind: "variable",
-    note: "Your GitHub App, used to name the commit that likely caused an issue.",
+    note:
+      "Your GitHub App, used to name the commit that likely caused an issue and to create GitHub issues.",
   },
   { key: "SESSION_SECRET", kind: "secret", note: "Signs session cookies." },
   { key: "API_TOKEN_PEPPER", kind: "secret", note: "Mixed into the stored hashes of API tokens." },

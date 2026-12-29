@@ -56,8 +56,7 @@ Deno.test("verifyInstallationCoversRepo rejects a fake/nonexistent installation 
   ]);
   try {
     const result = await verifyInstallationCoversRepo(
-      "app-123",
-      TEST_PRIVATE_KEY,
+      { GITHUB_APP_ID: "app-123", GITHUB_APP_PRIVATE_KEY: TEST_PRIVATE_KEY },
       "999999999",
       "nonexistent-owner-qa",
       "nonexistent-repo-qa",
@@ -79,8 +78,7 @@ Deno.test("verifyInstallationCoversRepo rejects a real installation that doesn't
   ]);
   try {
     const result = await verifyInstallationCoversRepo(
-      "app-123",
-      TEST_PRIVATE_KEY,
+      { GITHUB_APP_ID: "app-123", GITHUB_APP_PRIVATE_KEY: TEST_PRIVATE_KEY },
       "42",
       "some-owner",
       "some-other-repo",
@@ -102,8 +100,7 @@ Deno.test("verifyInstallationCoversRepo succeeds for a genuinely valid installat
   ]);
   try {
     const result = await verifyInstallationCoversRepo(
-      "app-123",
-      TEST_PRIVATE_KEY,
+      { GITHUB_APP_ID: "app-123", GITHUB_APP_PRIVATE_KEY: TEST_PRIVATE_KEY },
       "42",
       "iumalabs",
       "flightdeck",
@@ -122,8 +119,7 @@ Deno.test("verifyInstallationCoversRepo reports 502 (not 400) when GitHub itself
   ]);
   try {
     const result = await verifyInstallationCoversRepo(
-      "app-123",
-      TEST_PRIVATE_KEY,
+      { GITHUB_APP_ID: "app-123", GITHUB_APP_PRIVATE_KEY: TEST_PRIVATE_KEY },
       "42",
       "iumalabs",
       "flightdeck",
@@ -140,8 +136,7 @@ Deno.test("verifyInstallationCoversRepo reports 502 when GitHub is unreachable (
   globalThis.fetch = (() => Promise.reject(new Error("network down"))) as typeof fetch;
   try {
     const result = await verifyInstallationCoversRepo(
-      "app-123",
-      TEST_PRIVATE_KEY,
+      { GITHUB_APP_ID: "app-123", GITHUB_APP_PRIVATE_KEY: TEST_PRIVATE_KEY },
       "42",
       "iumalabs",
       "flightdeck",
@@ -155,8 +150,7 @@ Deno.test("verifyInstallationCoversRepo reports 502 when GitHub is unreachable (
 
 Deno.test("verifyInstallationCoversRepo reports 502 when signing the App JWT fails", async () => {
   const result = await verifyInstallationCoversRepo(
-    "app-123",
-    "not-a-real-pem",
+    { GITHUB_APP_ID: "app-123", GITHUB_APP_PRIVATE_KEY: "not-a-real-pem" },
     "42",
     "iumalabs",
     "flightdeck",

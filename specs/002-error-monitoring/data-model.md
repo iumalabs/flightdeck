@@ -85,13 +85,22 @@ rejected).
 | `project_id` | INTEGER, PRIMARY KEY, REFERENCES projects(id) | One connection per project (spec FR-009: "exactly one"), so `project_id` is the primary key, not a separate `id`. |
 | `owner` | TEXT, NOT NULL | GitHub repository owner/org. |
 | `repo` | TEXT, NOT NULL | GitHub repository name. |
-| `installation_id` | TEXT, nullable (migration 0017, issue #257) | GitHub App installation identifier — not a secret (research.md §10), used to mint short-lived tokens on demand. Without it there are links to GitHub but no suspect commits. |
+| `installation_id` | TEXT, nullable (migration 0017, issue #257) | GitHub App installation identifier — not a secret (research.md §10), used to mint short-lived tokens on demand. Without it there are links to GitHub but no suspect commits, and issues are created with GitHub's own form. |
 | `connected_at` | TEXT, NOT NULL, DEFAULT `datetime('now')` | |
 
 **Validation rules**: no access token of any kind is stored here or anywhere else in D1 — see
 research.md §10 for the full token-minting flow. Connecting or disconnecting writes an `audit_log`
 entry (constitution Principle X, plan.md's Constitution Check) via the same mechanism Module 1
 would use for any future admin mutation — no new audit mechanism introduced.
+
+## GitHub Issue (migration 0018, issue #251)
+
+| Field | Type | Notes |
+|---|---|---|
+| `issue_id` | TEXT, PRIMARY KEY, REFERENCES issues(id) | At most one GitHub issue per issue. |
+| `owner`, `repo` | TEXT, NOT NULL | Where it was created; stays when another repository is connected. |
+| `number` | INTEGER, nullable | NULL while GitHub is being asked. Such a row blocks other attempts for two minutes. |
+| `created_at` | TEXT, NOT NULL, DEFAULT `datetime('now')` | |
 
 ## Not modeled in this module
 

@@ -21,13 +21,14 @@ import { formatValue, StackTrace } from "./StackTrace.tsx";
 import { EventBar, EventHistory } from "./IssueEvents.tsx";
 import type { Breadcrumb, EventDetails, IssueEvent } from "./IssueEvents.tsx";
 import { Link } from "../lib/navigation.tsx";
-import { newGithubIssueUrl } from "./github-issue.ts";
+import { GithubIssueButton } from "./GithubIssue.tsx";
+import type { GithubLink } from "./GithubIssue.tsx";
 import { ReleaseName } from "./ReleaseName.tsx";
 import { pathFor } from "./paths.ts";
 import { DetailPage } from "./DetailPage.tsx";
 import { TraceButton } from "./TraceButton.tsx";
 
-interface IssueDetail {
+interface IssueDetail extends GithubLink {
   id: string;
   title: string;
   culprit: string | null;
@@ -45,7 +46,6 @@ interface IssueDetail {
   traceId: string | null;
   environment: string | null;
   release: string | null;
-  repositoryUrl: string | null;
   trend: TrendPoint[];
   status: string;
   regressed: boolean;
@@ -111,7 +111,7 @@ export function IssueDetailScreen(
     eventId && withProject(`${issuePath}/events/${encodeURIComponent(eventId)}`, projectId),
     { keepWithin: issueId },
   );
-  const { busy, notice, run } = useAction();
+  const { busy, notice, setNotice, run } = useAction();
 
   const act = async (action: Action) => {
     const done = await run(
@@ -133,6 +133,11 @@ export function IssueDetailScreen(
           busy={busy}
           notice={notice}
           onAction={act}
+          onGithubIssue={(number) => {
+            setNotice({ tone: "success", text: `GitHub issue #${number} created.` });
+            request.reload();
+          }}
+          onReload={request.reload}
           onViewTrace={onViewTrace}
         />
       )}
@@ -141,7 +146,19 @@ export function IssueDetailScreen(
 }
 
 function IssueBody(
-  { issue, eventId, eventRequest, projectId, isAdmin, busy, notice, onAction, onViewTrace }: {
+  {
+    issue,
+    eventId,
+    eventRequest,
+    projectId,
+    isAdmin,
+    busy,
+    notice,
+    onAction,
+    onGithubIssue,
+    onReload,
+    onViewTrace,
+  }: {
     issue: IssueDetail;
     eventId: string | null;
     eventRequest: ApiState<IssueEvent>;
@@ -150,6 +167,8 @@ function IssueBody(
     busy: boolean;
     notice: Notice | null;
     onAction: (action: Action) => void;
+    onGithubIssue: (number: number) => void;
+    onReload: () => void;
     onViewTrace: (traceId: string) => Promise<boolean>;
   },
 ) {
@@ -211,32 +230,21 @@ function IssueBody(
           {shown?.traceId && (
             <TraceButton key={shown.traceId} traceId={shown.traceId} onViewTrace={onViewTrace} />
           )}
-          {issue.repositoryUrl && (
-            <a
-              className="fd-button"
-              href={newGithubIssueUrl(issue.repositoryUrl, {
-                ...issue,
-                environment: shown?.environment ?? null,
-                release: shown?.release ?? null,
-                frames,
-                url: `${location.origin}${withProject(pathFor("issues", issue.id), projectId)}`,
-              })}
-              target="_blank"
-              rel="noreferrer"
-              title="Opens a filled-in form on GitHub. Nothing is created until you submit it."
-            >
-              Create GitHub issue
-            </a>
-          )}
-          {!issue.repositoryUrl && isAdmin && (
-            <Link
-              className="fd-button"
-              href={pathFor("settings", "integrations")}
-              title="Choose the repository, and you can create GitHub issues from here."
-            >
-              Connect GitHub
-            </Link>
-          )}
+          <GithubIssueButton
+            issueId={issue.id}
+            projectId={projectId}
+            link={issue}
+            report={{
+              ...issue,
+              environment: shown?.environment ?? null,
+              release: shown?.release ?? null,
+              frames,
+              url: `${location.origin}${withProject(pathFor("issues", issue.id), projectId)}`,
+            }}
+            isAdmin={isAdmin}
+            onCreated={onGithubIssue}
+            onStale={onReload}
+          />
           <LevelBadge level={issue.level} />
           {issue.status === "resolved" && <Badge tone="success">Resolved</Badge>}
           {issue.status === "ignored" && <Badge>Ignored</Badge>}

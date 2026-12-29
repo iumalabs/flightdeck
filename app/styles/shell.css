@@ -577,6 +577,31 @@
   padding: 0;
 }
 
+.fd-field .fd-textarea {
+  display: block;
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.fd-dialog {
+  box-sizing: border-box;
+  width: min(680px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 24px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--fg);
+}
+
+.fd-dialog::backdrop {
+  background: rgba(6, 6, 7, 0.6);
+}
+
 /* --- lists and tables --- */
 
 .fd-list {

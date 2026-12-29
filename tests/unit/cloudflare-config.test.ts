@@ -48,6 +48,7 @@ Deno.test("deployments do not require the optional and local-only secrets", () =
   const env: Record<string, unknown> = workerFor("production").env;
   assertEquals("TELEGRAM_BOT_TOKEN" in env, false);
   assertEquals("TELEGRAM_API_URL" in env, false);
+  assertEquals("GITHUB_API_URL" in env, false);
 });
 
 Deno.test("migrations and test helpers use the databases of the config", () => {

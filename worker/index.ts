@@ -14,6 +14,7 @@ import { logExportRoutes, logsRoutes } from "./modules/logs/routes.ts";
 import { uptimeRoutes } from "./modules/uptime/routes.ts";
 import { runDueUptimeChecks } from "./modules/uptime/schedule.ts";
 import { telegramRoutes } from "./modules/alerts/routes.ts";
+import type { GithubEnv } from "./modules/github/app-auth.ts";
 import type { TelegramEnv } from "./modules/alerts/telegram.ts";
 import { auditRoutes } from "./modules/identity/audit-routes.ts";
 import { feedbackRoutes } from "./modules/feedback/routes.ts";
@@ -43,7 +44,7 @@ import { RateLimiter } from "./durable-objects/rate-limiter.ts";
 import { LiveTail } from "./durable-objects/live-tail.ts";
 import { APP_VERSION } from "./version.ts";
 
-interface Env extends TelegramEnv {
+interface Env extends TelegramEnv, GithubEnv {
   ASSETS: Fetcher;
   DB: D1Database;
   SOURCE_MAPS: R2Bucket;
@@ -57,8 +58,6 @@ interface Env extends TelegramEnv {
   CF_ACCOUNT_ID: string;
   DEPLOY_ENV: string;
   SESSION_SECRET: string;
-  GITHUB_APP_ID: string;
-  GITHUB_APP_PRIVATE_KEY: string;
   CLOUDFLARE_R2_ADMIN_TOKEN: string;
   API_TOKEN_PEPPER: string;
 }

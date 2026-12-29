@@ -15,6 +15,7 @@ const ACTIONS: Record<string, string> = {
   "dsn.revoke_previous": "revoked the old DSN of a project",
   "dsn.rotate": "replaced the DSN of a project",
   "github.connect": "connected a GitHub repository",
+  "github.create_issue": "created a GitHub issue",
   "github.disconnect": "disconnected the GitHub repository",
   "issue.ignore": "ignored an issue",
   "issue.resolve": "resolved an issue",

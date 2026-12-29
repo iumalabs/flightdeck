@@ -67,6 +67,7 @@ function seed(sqlite: DatabaseSync, project: number) {
     INSERT INTO deploys (id, release_id, environment) VALUES ('d${project}', 'r${project}', 'production');
     INSERT INTO issues (id, project_id, fingerprint, title, status, resolved_release_id)
       VALUES ('i${project}', ${project}, 'f', 'Boom', 'resolved', 'r${project}');
+    INSERT INTO github_issues (issue_id, owner, repo, number) VALUES ('i${project}', 'o', 'r', 1);
     INSERT INTO events (id, issue_id, project_id, sdk_event_id, payload)
       VALUES ('e${project}', 'i${project}', ${project}, 'e', '{}');
     INSERT INTO feedback (id, project_id, issue_id, message, source)

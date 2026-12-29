@@ -120,6 +120,7 @@ export default defineConfig(({ mode = "production" }) => {
         ...(local && {
           TELEGRAM_BOT_TOKEN: bindings.secret(),
           TELEGRAM_API_URL: bindings.secret(),
+          GITHUB_API_URL: bindings.secret(),
           PUBLIC_URL: bindings.secret(),
         }),
       },
