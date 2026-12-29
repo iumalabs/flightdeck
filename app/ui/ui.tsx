@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import type { ButtonHTMLAttributes, ReactElement, ReactNode } from "react";
 import type { Notice } from "../lib/use-action.ts";
 import type { ApiFailure } from "../lib/use-api.ts";
@@ -179,6 +179,36 @@ export function ActionNotice({ notice }: { notice: Notice | null }) {
     <div role="status">
       {notice && <p className={`fd-notice fd-tone-${notice.tone}`}>{notice.text}</p>}
     </div>
+  );
+}
+
+// A native modal dialog keeps focus inside, closes on Escape and returns focus to the opener. A click
+// beside it does nothing: it would throw away what has been typed.
+export function Dialog(
+  { title, onClose, children }: { title: string; onClose: () => void; children: ReactNode },
+) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  // A layout effect is cleaned up while the dialog is still in the page; closing it later would not
+  // return focus.
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      className="fd-dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <h2 id={titleId} className="fd-h2">{title}</h2>
+      {children}
+    </dialog>
   );
 }
 

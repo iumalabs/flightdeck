@@ -74,7 +74,7 @@ Deno.test("exchangeInstallationToken calls the documented endpoint and returns t
       );
     }) as typeof fetch;
 
-    const token = await exchangeInstallationToken("fake-app-jwt", "99");
+    const token = await exchangeInstallationToken({}, "fake-app-jwt", "99");
 
     assertEquals(token, "ghs_fake");
     assertEquals(capturedUrl, "https://api.github.com/app/installations/99/access_tokens");
@@ -88,7 +88,7 @@ Deno.test("exchangeInstallationToken returns null when GitHub responds with an e
   const originalFetch = globalThis.fetch;
   try {
     globalThis.fetch = (() => Promise.resolve(new Response("", { status: 401 }))) as typeof fetch;
-    const token = await exchangeInstallationToken("fake-app-jwt", "99");
+    const token = await exchangeInstallationToken({}, "fake-app-jwt", "99");
     assertEquals(token, null);
   } finally {
     globalThis.fetch = originalFetch;
@@ -110,7 +110,10 @@ Deno.test("getInstallationToken signs a JWT and exchanges it without hitting the
       );
     }) as typeof fetch;
 
-    const token = await getInstallationToken("app-123", TEST_PRIVATE_KEY, "42");
+    const token = await getInstallationToken(
+      { GITHUB_APP_ID: "app-123", GITHUB_APP_PRIVATE_KEY: TEST_PRIVATE_KEY },
+      "42",
+    );
     assertEquals(token, "ghs_real");
   } finally {
     globalThis.fetch = originalFetch;
@@ -118,6 +121,9 @@ Deno.test("getInstallationToken signs a JWT and exchanges it without hitting the
 });
 
 Deno.test("getInstallationToken returns null (not a throw) when signing fails", async () => {
-  const token = await getInstallationToken("app-123", "not-a-real-pem", "42");
+  const token = await getInstallationToken(
+    { GITHUB_APP_ID: "app-123", GITHUB_APP_PRIVATE_KEY: "not-a-real-pem" },
+    "42",
+  );
   assertEquals(token, null);
 });

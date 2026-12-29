@@ -23,25 +23,39 @@ export interface ReportedIssue {
  * public.
  */
 export function newGithubIssueUrl(repositoryUrl: string, issue: ReportedIssue): string {
-  const relevant = issue.frames.some((frame) => frame.in_app !== false)
-    ? issue.frames.filter((frame) => frame.in_app !== false)
-    : issue.frames;
-  const frames = relevant.slice(-MAX_FRAMES).reverse().map(describeFrame);
-
   const build = (messageLength: number, frameCount: number) => {
+    const { title, body } = githubIssueText(issue, messageLength, frameCount);
     const query = new URLSearchParams({
-      title: cut(issue.title.replace(/\s+/g, " "), Math.min(messageLength, 200)),
-      body: describeIssue(issue, cut(issue.title, messageLength), frames.slice(0, frameCount)),
+      title,
+      body: `<!-- Check that this contains no personal data before you submit it. -->\n\n${body}`,
     });
     return `${repositoryUrl}/issues/new?${query}`;
   };
   for (const messageLength of [1_000, 300, 100]) {
-    for (let count = frames.length; count >= 0; count--) {
+    for (let count = MAX_FRAMES; count >= 0; count--) {
       const url = build(messageLength, count);
       if (url.length <= MAX_URL_LENGTH) return url;
     }
   }
   return build(50, 0);
+}
+
+/** The title and the Markdown text of a GitHub issue that describes the error. */
+export function githubIssueText(
+  issue: ReportedIssue,
+  messageLength = 1_000,
+  frameCount = MAX_FRAMES,
+): { title: string; body: string } {
+  const own = issue.frames.filter((frame) => frame.in_app !== false);
+  const frames = (own.length > 0 ? own : issue.frames).slice(-MAX_FRAMES).reverse();
+  return {
+    title: cut(issue.title.replace(/\s+/g, " "), Math.min(messageLength, 200)),
+    body: describeIssue(
+      issue,
+      cut(issue.title, messageLength),
+      frames.slice(0, frameCount).map(describeFrame),
+    ),
+  };
 }
 
 function describeIssue(issue: ReportedIssue, message: string, frames: string[]): string {
@@ -56,7 +70,6 @@ function describeIssue(issue: ReportedIssue, message: string, frames: string[]):
     issue.release && `release: ${cut(issue.release, 100)}`,
   ].filter((line) => line !== null).join("\n");
   return [
-    "<!-- Check that this contains no personal data before you submit it. -->",
     codeBlock(sent),
     `${issue.eventCount} ${issue.eventCount === 1 ? "event" : "events"}, ` +
     `first seen ${issue.firstSeen} UTC, last seen ${issue.lastSeen} UTC`,

@@ -1,12 +1,11 @@
 import { Hono } from "hono";
 import { sessionAuth } from "../../auth/session.ts";
 import type { SessionIdentity } from "../../auth/session.ts";
+import type { GithubEnv } from "./app-auth.ts";
 import { verifyInstallationCoversRepo } from "./verify-connection.ts";
 
-interface Env {
+interface Env extends GithubEnv {
   DB: D1Database;
-  GITHUB_APP_ID: string;
-  GITHUB_APP_PRIVATE_KEY: string;
 }
 
 export const githubRoutes = new Hono<
@@ -58,8 +57,7 @@ githubRoutes.post("/:id/github/connect", async (c) => {
       return c.text("The installation ID must be a number.", 400);
     }
     const verification = await verifyInstallationCoversRepo(
-      c.env.GITHUB_APP_ID,
-      c.env.GITHUB_APP_PRIVATE_KEY,
+      c.env,
       body.installationId,
       body.owner,
       body.repo,

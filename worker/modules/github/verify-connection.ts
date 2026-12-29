@@ -1,4 +1,10 @@
-import { GITHUB_USER_AGENT, requestInstallationTokenResponse, signAppJwt } from "./app-auth.ts";
+import {
+  GITHUB_HEADERS,
+  githubApiUrl,
+  requestInstallationTokenResponse,
+  signAppJwt,
+} from "./app-auth.ts";
+import type { GithubEnv } from "./app-auth.ts";
 
 // issue #98: POST /:id/github/connect used to persist any installationId/owner/repo the user typed
 // in, with nothing beyond a `typeof === "string"` check. This module makes the connect route
@@ -22,22 +28,21 @@ interface InstallationTokenResponse {
 // distinction worker/modules/logs/routes.ts draws for its own GitHub/Cloudflare-API-backed
 // provisioning failure (`c.text("Failed to provision export access", 502)`).
 export async function verifyInstallationCoversRepo(
-  appId: string,
-  privateKeyPem: string,
+  env: GithubEnv,
   installationId: string,
   owner: string,
   repo: string,
 ): Promise<ConnectionCheckResult> {
   let appJwt: string;
   try {
-    appJwt = await signAppJwt(appId, privateKeyPem);
+    appJwt = await signAppJwt(env.GITHUB_APP_ID, env.GITHUB_APP_PRIVATE_KEY);
   } catch {
     return { ok: false, status: 502, message: "Could not sign GitHub App credentials." };
   }
 
   let tokenResponse: Response;
   try {
-    tokenResponse = await requestInstallationTokenResponse(appJwt, installationId);
+    tokenResponse = await requestInstallationTokenResponse(env, appJwt, installationId);
   } catch {
     return {
       ok: false,
@@ -71,14 +76,9 @@ export async function verifyInstallationCoversRepo(
   let repoResponse: Response;
   try {
     repoResponse = await fetch(
-      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+      `${githubApiUrl(env)}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
       {
-        headers: {
-          Authorization: `Bearer ${installationToken}`,
-          Accept: "application/vnd.github+json",
-          "User-Agent": GITHUB_USER_AGENT,
-          "X-GitHub-Api-Version": "2022-11-28",
-        },
+        headers: { ...GITHUB_HEADERS, Authorization: `Bearer ${installationToken}` },
       },
     );
   } catch {

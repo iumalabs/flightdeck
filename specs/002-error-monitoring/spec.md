@@ -196,6 +196,10 @@ as the suspect, matching the actual most recent commit that touched that file in
 - **FR-011**: The system MUST NOT show a suspect commit, and MUST NOT fail to display the rest of
   the issue, when no repository is connected, the file path isn't found in the repository, or the
   stored repository credential has stopped working.
+- **FR-011a** (issue #251): With the GitHub App connected, a signed-in person MUST be able to create
+  a GitHub issue from an issue, after seeing and editing the text that will be published. The system
+  MUST NOT create GitHub issues by itself, MUST create at most one per issue, and MUST link to it
+  from then on. Without the App it offers GitHub's own form, filled in (issue #254).
 - **FR-012**: The system MUST issue a real, usable DSN (project public key) for at least the
   existing demo project, sufficient to exercise every other requirement in this module end to end
   without requiring a separate project-creation flow.

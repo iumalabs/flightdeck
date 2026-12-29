@@ -96,7 +96,7 @@ only** — not "All traffic", which would also gate the public marketing site.
 | `POLICY_AUD`                |         | Expected audience claim of `Cf-Access-Jwt-Assertion`.                                                  |
 | `CF_ACCOUNT_ID`             |         | Cloudflare account id.                                                                                 |
 | `SESSION_SECRET`            |   ✅    | HMAC key `/login` signs the `fd_session` cookie with.                                                  |
-| `GITHUB_APP_ID`             |         | GitHub App used for suspect-commit lookups (Module 2).                                                 |
+| `GITHUB_APP_ID`             |         | GitHub App for suspect commits ("Contents: read") and for creating issues ("Issues: write").           |
 | `GITHUB_APP_PRIVATE_KEY`    |   ✅    | Signs short-lived GitHub App JWTs on demand.                                                           |
 | `CLOUDFLARE_R2_ADMIN_TOKEN` |   ✅    | Provisions per-project R2 export credentials (Module 4). Not required for log ingest/search/live-tail. |
 | `API_TOKEN_PEPPER`          |   ✅    | HMAC key Module 5 signs API tokens with.                                                               |

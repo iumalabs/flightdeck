@@ -5,6 +5,8 @@ import type { StackFrame } from "../ingest/types.ts";
 import { deriveCulpritFrame } from "../ingest/fingerprint.ts";
 import { resolveOrCreateRelease } from "../ingest/release-lookup.ts";
 import { repositoryUrl } from "../releases/commit-name.ts";
+import type { GithubEnv } from "../github/app-auth.ts";
+import { createGithubIssue, loadGithubLink, parseNewGithubIssue } from "../github/issue-link.ts";
 import { lookupSuspectCommit } from "../github/suspect-commit.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
 import { listEvents, loadEvent, shapeEvent } from "./events.ts";
@@ -12,10 +14,8 @@ import { listIssues, parseFilter, summarizeIssues } from "./list.ts";
 import { changeStatus, parseStatusChange } from "./status.ts";
 import { loadIssueTrend } from "./trend.ts";
 
-interface Env {
+interface Env extends GithubEnv {
   DB: D1Database;
-  GITHUB_APP_ID: string;
-  GITHUB_APP_PRIVATE_KEY: string;
 }
 
 export const issuesRoutes = new Hono<
@@ -156,6 +156,7 @@ issuesRoutes.get("/:id", async (c) => {
     environment: latest?.environment ?? null,
     release: latest?.release ?? null,
     repositoryUrl: await repositoryUrl(c.env.DB, issue.project_id),
+    ...await loadGithubLink(c.env.DB, issue.project_id, id),
     latestEventAt: latest?.receivedAt ?? null,
     trend: await loadIssueTrend(c.env.DB, id),
     status: issue.status,
@@ -191,6 +192,22 @@ issuesRoutes.get("/:id/events/:eventId", async (c) => {
   if (!event) return c.text("Not Found", 404);
   const { payload, ...rest } = event;
   return c.json({ ...rest, details: payload && shapeEvent(payload) });
+});
+
+// Creates a GitHub issue with a text that a person has checked (issue #251).
+issuesRoutes.post("/:id/github-issue", async (c) => {
+  const id = c.req.param("id");
+  const text = parseNewGithubIssue(await c.req.json().catch(() => null));
+  if (!text) return c.text("Bad Request", 400);
+  const project = await resolveRequestedProject(c.env.DB, c.req.query("project") ?? null);
+  if (!project || !await ownsIssue(c.env.DB, id, project.id)) return c.text("Not Found", 404);
+
+  const creating = createGithubIssue(c.env, project.id, id, c.get("identity").sub, text);
+  // Runs to the end when the person leaves the page, or the number would be lost.
+  c.executionCtx.waitUntil(creating);
+  const result = await creating;
+  if (!result.ok) return c.text(result.message, result.status);
+  return c.json({ number: result.number, url: result.url }, 201);
 });
 
 interface ResolveBody {

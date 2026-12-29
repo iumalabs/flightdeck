@@ -418,7 +418,7 @@ function GitHubForm(
             <a href={`https://github.com/${name}`} target="_blank" rel="noreferrer">{name}</a>.{" "}
             <span className="fd-muted">
               {connection.installationId
-                ? "Suspect commits are on."
+                ? "Suspect commits are on, and issues can be created from FlightDeck."
                 : "Open the link to check that the address is right."}
             </span>
           </div>
@@ -450,7 +450,7 @@ function GitHubForm(
       </div>
       <Field
         label="Installation ID (optional)"
-        hint="Also names the commit that likely caused an issue. Install FlightDeck's GitHub App for the repository first: the ID is the number at the end of the address of the installation's settings page on GitHub."
+        hint="Also names the commit that likely caused an issue, and creates GitHub issues without leaving FlightDeck. Install FlightDeck's GitHub App for the repository first: the ID is the number at the end of the address of the installation's settings page on GitHub."
       >
         <input
           className="fd-input"
