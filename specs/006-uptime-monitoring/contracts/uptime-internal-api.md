@@ -21,9 +21,14 @@ Returns the current project's checks.
       "status": "up|down|unknown",
       "uptimePercent": 0
     }
-  ]
+  ],
+  "suggestedTarget": "https://example.com"
 }
 ```
+
+`suggestedTarget` (issue #261) is set only while the project has no checks: the most common public
+origin among the request URLs of its recent production errors, otherwise `null`. A DSN key is public,
+so this value is untrusted: nothing is checked until a person adds it.
 
 ## `POST /api/internal/checks`
 

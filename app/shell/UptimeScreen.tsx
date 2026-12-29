@@ -36,6 +36,37 @@ export function CheckStatus({ status }: { status: string }) {
   return <Badge tone={tone} dot>{label}</Badge>;
 }
 
+export interface Checks<T> {
+  checks: T[];
+  /** An address seen in the project's own errors, only while it has no checks. */
+  suggestedTarget: string | null;
+}
+
+// Nothing is monitored until this is pressed: the address comes from data anyone can send.
+export function MonitorSuggestion(
+  { projectId, target, onAdded }: {
+    projectId: string | null;
+    target: string;
+    onAdded: () => void;
+  },
+) {
+  const { busy, notice, run } = useAction();
+  const add = async () => {
+    const created = await run({
+      method: "POST",
+      path: withProject("/checks", projectId),
+      body: { name: new URL(target).hostname, type: "http", target, intervalSeconds: 60 },
+    }, { failure: "Couldn't add the check. Try again." });
+    if (created) onAdded();
+  };
+  return (
+    <div>
+      <Button variant="primary" disabled={busy} onClick={add}>Monitor this address</Button>
+      <ActionNotice notice={notice} />
+    </div>
+  );
+}
+
 function AddCheck(
   { projectId, onAdded, onCancel }: {
     projectId: string | null;
@@ -111,7 +142,7 @@ function AddCheck(
 }
 
 export function UptimeScreen({ projectId }: { projectId: string | null }) {
-  const request = useApi<{ checks: Check[] }>(withProject("/checks", projectId));
+  const request = useApi<Checks<Check>>(withProject("/checks", projectId));
   const [adding, setAdding] = useState(false);
   const checks = request.data?.checks ?? [];
   const down = checks.filter((check) => check.status === "down").length;
@@ -120,6 +151,28 @@ export function UptimeScreen({ projectId }: { projectId: string | null }) {
     if (request.loading) return <Loading rows={4} />;
     if (request.error) {
       return <LoadError what="checks" error={request.error} onRetry={request.reload} />;
+    }
+    const suggested = request.data?.suggestedTarget;
+    if (checks.length === 0 && suggested) {
+      return !adding && (
+        <Empty
+          title="No uptime checks yet"
+          body={
+            <>
+              Errors in this project come from{" "}
+              <span className="fd-mono">{suggested}</span>. Check it every minute?
+            </>
+          }
+          action={
+            <MonitorSuggestion
+              key={projectId}
+              projectId={projectId}
+              target={suggested}
+              onAdded={request.reload}
+            />
+          }
+        />
+      );
     }
     if (checks.length === 0) {
       return !adding && (

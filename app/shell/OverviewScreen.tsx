@@ -10,6 +10,8 @@ import type { TrendPoint } from "../ui/Trend.tsx";
 import { IssueList } from "./IssueRow.tsx";
 import type { Issue } from "./IssueRow.tsx";
 import { ReleaseName } from "./ReleaseName.tsx";
+import { MonitorSuggestion } from "./UptimeScreen.tsx";
+import type { Checks } from "./UptimeScreen.tsx";
 import { pathFor } from "./paths.ts";
 
 interface Check {
@@ -75,7 +77,7 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
     project && withProject("/issues/summary", projectId),
   );
   const recentRequest = useApi<{ issues: Issue[] }>(withProject("/issues?limit=5", projectId));
-  const checksRequest = useApi<{ checks: Check[] }>(withProject("/checks", projectId));
+  const checksRequest = useApi<Checks<Check>>(withProject("/checks", projectId));
   const releasesRequest = useApi<{ releases: Release[] }>(withProject("/releases", projectId));
   const feedbackRequest = useApi<{ feedback: Feedback[] }>(withProject("/feedback", projectId));
   const tracesRequest = useApi<{ operations: Operation[] }>(
@@ -123,6 +125,7 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
   const { total, unresolved, regressed, fresh, trend } = summaryRequest.data;
   const checks = checksRequest.data?.checks ?? [];
   const down = checks.filter((check) => check.status === "down");
+  const suggested = checksRequest.data?.suggestedTarget;
 
   const problems: ReactNode[] = [
     ...down.map((check) => (
@@ -278,6 +281,21 @@ export function OverviewScreen({ session, project }: OverviewScreenProps) {
                         </Badge>
                       </div>
                     ))}
+                </div>
+              )
+              : suggested
+              ? (
+                <div className="fd-card fd-card-pad">
+                  <p style={{ marginTop: 0, overflowWrap: "anywhere" }}>
+                    Nothing is monitored yet. Errors in this project come from{" "}
+                    <span className="fd-mono">{suggested}</span>. Check it every minute?
+                  </p>
+                  <MonitorSuggestion
+                    key={project.id}
+                    projectId={projectId}
+                    target={suggested}
+                    onAdded={checksRequest.reload}
+                  />
                 </div>
               )
               : (

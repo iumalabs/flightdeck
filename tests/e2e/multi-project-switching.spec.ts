@@ -20,6 +20,7 @@ test("creating a project via Settings surfaces its DSN, and switching to it show
 
   const projectName = `e2e-switch-${crypto.randomUUID().slice(0, 8)}`;
   await page.getByLabel("Project name").fill(projectName);
+  await page.getByLabel("This project has no public URL").check();
   await page.getByRole("button", { name: "Create project" }).click();
 
   // spec User Story 3 — the DSN renders inline, no separate navigation.

@@ -27,8 +27,11 @@ max-checks-per-project enforcement):
   probe uses a short (3s per candidate) timeout so it can never make project creation hang; a
   slow/erroring candidate is treated the same as a non-200 one.
 
+The form asks for this URL and lets it be left out only by ticking "This project has no public URL"
+(issue #261). The API itself keeps the field optional.
+
 Seeding is best-effort: any failure while seeding (DB error, probe error, etc.) is logged and
-swallowed, never rolled back and never surfaced as a failed project-creation response — the project
+reported as `checksFailed`, never rolled back and never a failed project-creation response — the project
 itself is always created successfully once its own insert succeeds, independent of `baseUrl`. Each
 successfully-seeded check gets its own `audit_log` row (`action: "check.create"`, same shape a
 user-initiated check-create uses, plus a `seeded: true` marker).
@@ -36,7 +39,13 @@ user-initiated check-create uses, plus a `seeded: true` marker).
 **Response `201`**:
 
 ```json
-{ "id": "string", "name": "string", "dsn": "https://{key}@{host}/{id}" }
+{
+  "id": "string",
+  "name": "string",
+  "dsn": "https://{key}@{host}/{id}",
+  "checks": [{ "id": "string", "name": "string", "target": "string" }],
+  "checksFailed": false
+}
 ```
 
 `dsn` is the full DSN string, `{host}` derived from the request's own URL (research.md §3) — correct

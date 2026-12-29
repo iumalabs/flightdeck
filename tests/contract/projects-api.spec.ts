@@ -29,6 +29,8 @@ interface CreatedProject {
   id: string;
   name: string;
   dsn: string;
+  checks: { id: string; name: string; target: string }[];
+  checksFailed: boolean;
 }
 
 function dsnKeyOf(dsn: string): string {
@@ -198,6 +200,8 @@ test("project creation without baseUrl seeds no uptime checks", async ({ request
   );
   const checks = await listChecks(request, project.id);
   expect(checks.length).toBe(0);
+  expect(project.checks).toEqual([]);
+  expect(project.checksFailed).toBe(false);
 });
 
 test("a malformed baseUrl is rejected with 400, and no project is created", async ({ request }) => {
@@ -243,6 +247,13 @@ test("project creation with baseUrl always seeds a root check, plus a health che
     const health = checks.find((c) => c.target === `${baseUrl}/health`);
     expect(health).toBeTruthy();
     expect(health!.type).toBe("http");
+
+    // The response names what was added (issue #261).
+    expect(project.checks.map(({ name, target }) => ({ name, target }))).toEqual([
+      { name: "Root", target: baseUrl },
+      { name: "Health", target: `${baseUrl}/health` },
+    ]);
+    expect(project.checksFailed).toBe(false);
   } finally {
     await server.shutdown();
   }

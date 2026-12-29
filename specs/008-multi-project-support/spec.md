@@ -132,6 +132,9 @@ immediately, without a separate navigation step.
   check — trying `/health`, then `/api/health` — only when a live probe confirms a real, distinct
   endpoint at that path rather than an identical catch-all response (e.g. an SPA fallback route).
   Seeding is best-effort: it MUST NOT block or roll back project creation if it fails.
+- **FR-012** (issue #261): The project form MUST ask for the service URL and MUST let it be left out
+  only through an explicit "no public URL" choice. After creation it MUST list the checks that were
+  added and MUST say when one could not be added.
 
 ### Key Entities *(include if feature involves data)*
 

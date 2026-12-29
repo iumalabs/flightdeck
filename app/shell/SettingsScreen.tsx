@@ -150,20 +150,25 @@ function Integrations({ project }: { project: Project | null }) {
   );
 }
 
+interface CreatedProject extends Project {
+  checks: { id: string; name: string; target: string }[];
+  checksFailed: boolean;
+}
+
 function CreateProject({ onCreated }: { onCreated: (project: Project) => void }) {
   const { busy, notice, run } = useAction();
   const [name, setName] = useState("");
-  const [baseUrl, setBaseUrl] = useState("");
-  const [created, setCreated] = useState<Project | null>(null);
+  const [url, setUrl] = useState("");
+  const [hasUrl, setHasUrl] = useState(true);
+  const [created, setCreated] = useState<CreatedProject | null>(null);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setCreated(null);
-    const address = baseUrl.trim();
     const res = await run({
       method: "POST",
       path: "/projects",
-      body: { name: name.trim(), ...(address ? { baseUrl: address } : {}) },
+      body: { name: name.trim(), ...(hasUrl ? { baseUrl: url.trim() } : {}) },
     }, {
       failure: (status) =>
         status === 409
@@ -171,10 +176,11 @@ function CreateProject({ onCreated }: { onCreated: (project: Project) => void })
           : "Couldn't create the project. Check the name and address, then try again.",
     });
     if (!res) return;
-    const project = await res.json() as Project;
+    const project = await res.json() as CreatedProject;
     setCreated(project);
     setName("");
-    setBaseUrl("");
+    setUrl("");
+    setHasUrl(true);
     onCreated(project);
   };
 
@@ -190,15 +196,29 @@ function CreateProject({ onCreated }: { onCreated: (project: Project) => void })
               onChange={(event) => setName(event.target.value)}
             />
           </Field>
-          <Field label="Base URL (optional)" hint="Adds uptime checks for this address.">
+          <Field
+            label="Service URL"
+            hint={hasUrl ? "Checked every minute from the start." : "No uptime checks are added."}
+          >
             <input
               className="fd-input"
+              type="url"
+              required={hasUrl}
+              disabled={!hasUrl}
               placeholder="https://example.com"
-              value={baseUrl}
-              onChange={(event) => setBaseUrl(event.target.value)}
+              value={hasUrl ? url : ""}
+              onChange={(event) => setUrl(event.target.value)}
             />
           </Field>
         </div>
+        <label className="fd-check">
+          <input
+            type="checkbox"
+            checked={!hasUrl}
+            onChange={(event) => setHasUrl(!event.target.checked)}
+          />
+          This project has no public URL
+        </label>
         <div>
           <Button type="submit" variant="primary" disabled={busy}>Create project</Button>
           <ActionNotice notice={notice} />
@@ -209,6 +229,24 @@ function CreateProject({ onCreated }: { onCreated: (project: Project) => void })
               Project created and selected. Use this DSN in its SDK:
             </p>
             <CopyBlock code={created.dsn} label="DSN" />
+            {created.checks.length > 0 && (
+              <>
+                <p style={{ margin: "16px 0 6px" }}>Uptime checks added:</p>
+                <ul style={{ margin: 0, paddingLeft: 20 }}>
+                  {created.checks.map((check) => (
+                    <li key={check.id}>
+                      {check.name}: <span className="fd-mono">{check.target}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {created.checksFailed && (
+              <p className="fd-tone-danger" style={{ margin: "16px 0 0" }}>
+                {created.checks.length > 0 ? "Not every" : "No"} uptime check could be added.{" "}
+                <Link href={pathFor("uptime")}>Check it in Uptime</Link>
+              </p>
+            )}
           </div>
         )}
       </form>

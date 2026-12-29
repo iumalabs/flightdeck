@@ -16,8 +16,9 @@ const DEFAULT_INTERVAL_SECONDS = 60;
 const HEALTH_ENDPOINT_CANDIDATES = ["/health", "/api/health"];
 
 export interface SeededDefaultChecks {
-  root: CreatedCheck | null;
-  health: CreatedCheck | null;
+  checks: CreatedCheck[];
+  // A check that should exist could not be saved. A missing health endpoint is not a failure.
+  failed: boolean;
 }
 
 // Best-effort: every failure here is caught and logged, never thrown — seeding is a secondary step
@@ -29,7 +30,7 @@ export async function seedDefaultUptimeChecks(
   projectId: string,
   baseUrl: string,
 ): Promise<SeededDefaultChecks> {
-  const result: SeededDefaultChecks = { root: null, health: null };
+  const result: SeededDefaultChecks = { checks: [], failed: false };
 
   // 1. Root check — always seeded against baseUrl exactly as given, regardless of whether it's
   // reachable right now (an uptime check's entire job is to observe and alert on exactly that).
@@ -40,8 +41,10 @@ export async function seedDefaultUptimeChecks(
       target: baseUrl,
       intervalSeconds: DEFAULT_INTERVAL_SECONDS,
     });
-    if (typeof created !== "string") result.root = created;
+    if (typeof created === "string") result.failed = true;
+    else result.checks.push(created);
   } catch (err) {
+    result.failed = true;
     console.error(`projects: failed to seed root uptime check for project ${projectId}`, err);
   }
 
@@ -74,8 +77,10 @@ export async function seedDefaultUptimeChecks(
         target: candidate,
         intervalSeconds: DEFAULT_INTERVAL_SECONDS,
       });
-      if (typeof created !== "string") result.health = created;
+      if (typeof created === "string") result.failed = true;
+      else result.checks.push(created);
     } catch (err) {
+      result.failed = true;
       console.error(`projects: failed to seed health uptime check for project ${projectId}`, err);
     }
     break;

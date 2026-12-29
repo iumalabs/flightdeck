@@ -4,6 +4,7 @@ import type { SessionIdentity } from "../../auth/session.ts";
 import { runCheck } from "./evaluate.ts";
 import { resolveRequestedProject } from "../projects/resolve.ts";
 import { createCheck, MIN_INTERVAL_SECONDS } from "./create-check.ts";
+import { suggestTarget } from "./suggest-target.ts";
 import { describeInvalidTarget, isHttpUrl } from "./target.ts";
 
 interface Env {
@@ -50,7 +51,7 @@ async function computeUptimePercent(db: D1Database, checkId: string): Promise<nu
 
 uptimeRoutes.get("/checks", async (c) => {
   const project = await resolveRequestedProject(c.env.DB, c.req.query("project") ?? null);
-  if (!project) return c.json({ checks: [] });
+  if (!project) return c.json({ checks: [], suggestedTarget: null });
 
   const { results } = await c.env.DB
     .prepare(
@@ -70,7 +71,8 @@ uptimeRoutes.get("/checks", async (c) => {
     })),
   );
 
-  return c.json({ checks });
+  const suggestedTarget = checks.length === 0 ? await suggestTarget(c.env.DB, project.id) : null;
+  return c.json({ checks, suggestedTarget });
 });
 
 interface CreateCheckBody {

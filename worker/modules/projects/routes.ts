@@ -3,6 +3,7 @@ import { sessionAuth } from "../../auth/session.ts";
 import type { SessionIdentity } from "../../auth/session.ts";
 import { isNumericProjectId } from "../ingest/dsn-auth.ts";
 import { seedDefaultUptimeChecks } from "./default-checks.ts";
+import type { SeededDefaultChecks } from "./default-checks.ts";
 import { deleteProject } from "./delete.ts";
 import { revokePreviousDsnKey, rotateDsnKey } from "./dsn.ts";
 import type { DeleteProjectEnv } from "./delete.ts";
@@ -98,15 +99,15 @@ projectsRoutes.post("/", async (c) => {
   // issue #72 — seeding is a best-effort secondary step: it must never fail (or roll back) the
   // project creation it's part of, so any failure anywhere in here — including a bug in
   // seedDefaultUptimeChecks() itself, not just the failures it already catches internally — is
-  // caught and logged rather than surfaced. Each successfully-seeded check gets its own
+  // caught and logged; the response only says that it happened (issue #261). Each successfully-seeded check gets its own
   // "check.create" audit_log row (Constitution Principle X), same action/shape as a user-initiated
   // check.create (uptime/routes.ts), plus a `seeded: true` marker so the audit trail can still
   // distinguish an automatic default from one a user made by hand.
+  let seeded: SeededDefaultChecks = { checks: [], failed: false };
   if (baseUrl) {
     try {
-      const seeded = await seedDefaultUptimeChecks(c.env.DB, row.id, baseUrl);
-      for (const check of [seeded.root, seeded.health]) {
-        if (!check) continue;
+      seeded = await seedDefaultUptimeChecks(c.env.DB, row.id, baseUrl);
+      for (const check of seeded.checks) {
         await c.env.DB
           .prepare(
             `INSERT INTO audit_log (id, actor_sub, action, after_json) VALUES (?1, ?2, ?3, ?4)`,
@@ -127,6 +128,7 @@ projectsRoutes.post("/", async (c) => {
           .run();
       }
     } catch (err) {
+      seeded = { ...seeded, failed: true };
       console.error(`projects: failed to seed default uptime checks for project ${row.id}`, err);
     }
   }
@@ -136,7 +138,13 @@ projectsRoutes.post("/", async (c) => {
   const host = new URL(c.req.url).host;
   const dsn = `https://${row.dsn_public_key}@${host}/${row.id}`;
 
-  return c.json({ id: row.id, name: row.name, dsn }, 201);
+  return c.json({
+    id: row.id,
+    name: row.name,
+    dsn,
+    checks: seeded.checks.map(({ id, name, target }) => ({ id, name, target })),
+    checksFailed: seeded.failed,
+  }, 201);
 });
 
 // issue #150 — the project, its telemetry and its settings. Cannot be undone.
