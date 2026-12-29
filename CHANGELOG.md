@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/iumalabs/flightdeck/compare/v0.23.0...v0.24.0) (2026-12-29)
+
+
+### Features
+
+* **issues:** create a GitHub issue from FlightDeck and link to it ([#266](https://github.com/iumalabs/flightdeck/issues/266)) ([30e9516](https://github.com/iumalabs/flightdeck/commit/30e9516a0a0303c33a27bfb367522d4bbec56575))
+
 ## [0.23.0](https://github.com/iumalabs/flightdeck/compare/v0.22.0...v0.23.0) (2026-12-29)
 
 
