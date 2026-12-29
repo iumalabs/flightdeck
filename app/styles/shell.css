@@ -566,6 +566,17 @@
   margin-top: 6px;
 }
 
+.fd-field .fd-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* In a form the checkbox lines up with the fields. */
+.fd-form > .fd-check {
+  justify-self: start;
+  padding: 0;
+}
+
 /* --- lists and tables --- */
 
 .fd-list {

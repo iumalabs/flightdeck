@@ -13,6 +13,7 @@ test("a project is deleted from Settings only after its name is typed (issue #15
 
   const createProject = async () => {
     await page.getByLabel("Project name", { exact: true }).fill(name);
+    await page.getByLabel("This project has no public URL").check();
     await page.getByRole("button", { name: "Create project" }).click();
   };
   await createProject();
