@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/iumalabs/flightdeck/compare/v0.22.0...v0.23.0) (2026-12-29)
+
+
+### Features
+
+* **uptime:** make sure a new project gets a check for its service URL ([#264](https://github.com/iumalabs/flightdeck/issues/264)) ([d1de64a](https://github.com/iumalabs/flightdeck/commit/d1de64a28d629ea996f58db4ae0f2e07bd5bbc33))
+
 ## [0.22.0](https://github.com/iumalabs/flightdeck/compare/v0.21.0...v0.22.0) (2026-12-28)
 
 
