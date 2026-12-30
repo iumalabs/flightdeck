@@ -43,6 +43,12 @@ test("the footer names the running version (issue #220)", async ({ page, request
   await expect(page.getByText(`FlightDeck v${version}`)).toBeVisible();
 });
 
+test("the changelog lists the running version (issue #268)", async ({ page, request }) => {
+  const { version } = await (await request.get("/api/version")).json();
+  await page.goto("/changelog");
+  await expect(page.getByText(version, { exact: true }).first()).toBeVisible();
+});
+
 // Regression test for issue #57: App.tsx used to render the app shell for EVERY pathname whenever
 // a session existed, so a signed-in user could never actually reach /docs, /changelog, /product or
 // /self-hosting — the app shell's Overview screen rendered instead while the URL bar still showed

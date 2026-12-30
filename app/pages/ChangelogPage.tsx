@@ -1,3 +1,5 @@
+import { type ChangelogTag, releasesAfter } from "../lib/changelog.ts";
+
 const LIME = "#B8F135";
 
 interface ChangelogItem {
@@ -15,12 +17,17 @@ interface ChangelogEntry {
   items: ChangelogItem[];
 }
 
+// Handwritten entries up to 0.16.1. Releases after the newest of them are read from CHANGELOG.md at
+// build time (issue #268, see app/lib/changelog.ts), so nobody has to add an entry here. An entry
+// added here for a newer release replaces the generated ones up to it, if the wording of the
+// commit titles is not good enough for users.
+//
 // Honest, product-facing entries only — see 001-landing-access-login/spec.md's Assumptions: no
 // fabricated version history, unlike the design mockup's illustrative multi-release changelog.
 // Each entry below is grounded in a real shipped module's spec.md; internal-only commits (CI
 // fixes, deploy isolation, API-path versioning, retroactive release-note corrections) are left
 // off since they carry no user-visible meaning.
-const CHANGELOG: ChangelogEntry[] = [
+const HANDWRITTEN: ChangelogEntry[] = [
   {
     version: "0.16.1",
     date: "18 Dec 2026",
@@ -466,6 +473,23 @@ const CHANGELOG: ChangelogEntry[] = [
       },
     ],
   },
+];
+
+const TAG_STYLE: Record<ChangelogTag, { color: string; border: string }> = {
+  added: { color: LIME, border: "rgba(184,241,53,.4)" },
+  fixed: { color: "#F1A93C", border: "rgba(241,169,60,.4)" },
+  changed: { color: "#8A8A82", border: "rgba(138,138,130,.4)" },
+};
+
+const CHANGELOG: ChangelogEntry[] = [
+  ...releasesAfter(__RELEASE_NOTES__, HANDWRITTEN[0].version).map((note) => ({
+    version: note.version,
+    date: note.date,
+    channel: note.channel,
+    channelColor: "#8A8A82",
+    items: note.items.map((item) => ({ tag: item.tag, text: item.text, ...TAG_STYLE[item.tag] })),
+  })),
+  ...HANDWRITTEN,
 ];
 
 export function ChangelogPage() {
