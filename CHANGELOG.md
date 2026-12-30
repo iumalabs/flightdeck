@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/iumalabs/flightdeck/compare/v0.24.0...v0.24.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **site:** build the public changelog from CHANGELOG.md ([#269](https://github.com/iumalabs/flightdeck/issues/269)) ([2f132e4](https://github.com/iumalabs/flightdeck/commit/2f132e4ac304dd18e3c3041f2745f04ba238c4c7))
+
 ## [0.24.0](https://github.com/iumalabs/flightdeck/compare/v0.23.0...v0.24.0) (2026-12-29)
 
 
