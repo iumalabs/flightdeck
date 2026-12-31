@@ -31,6 +31,7 @@ const ACTIONS: Record<string, string> = {
   "release.update": "updated a release",
   "release.upload_sourcemap": "uploaded source maps",
   "source_map.delete": "deleted a source map",
+  "source_map.delete_upload": "deleted an upload of source maps",
   "source_map.upload": "uploaded a source map",
   "telegram.connect": "connected a Telegram chat",
   "telegram.disconnect": "disconnected the Telegram chat",

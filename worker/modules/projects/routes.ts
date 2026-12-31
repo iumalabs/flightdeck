@@ -6,6 +6,7 @@ import { seedDefaultUptimeChecks } from "./default-checks.ts";
 import type { SeededDefaultChecks } from "./default-checks.ts";
 import { deleteProject } from "./delete.ts";
 import { revokePreviousDsnKey, rotateDsnKey } from "./dsn.ts";
+import { deleteSourceMapUpload, listSourceMapUploads } from "../releases/stored-maps.ts";
 import type { DeleteProjectEnv } from "./delete.ts";
 
 export const projectsRoutes = new Hono<
@@ -226,10 +227,11 @@ projectsRoutes.post("/:id/source-maps", async (c) => {
   const id = crypto.randomUUID();
   await c.env.DB
     .prepare(
-      `INSERT INTO source_maps (id, project_id, release_id, minified_path_pattern, r2_object_key)
-       VALUES (?1, ?2, ?3, ?4, ?5)`,
+      `INSERT INTO source_maps (id, project_id, release_id, minified_path_pattern, r2_object_key,
+                                size_bytes)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
     )
-    .bind(id, projectId, releaseRow.id, minifiedPathPattern, objectKey)
+    .bind(id, projectId, releaseRow.id, minifiedPathPattern, objectKey, file.size)
     .run();
 
   // Constitution Principle X — every admin mutation is recorded.
@@ -245,6 +247,30 @@ projectsRoutes.post("/:id/source-maps", async (c) => {
     .run();
 
   return c.json({ id }, 201);
+});
+
+// issue #240 — what the stored maps take up, by upload, so old ones can be deleted.
+projectsRoutes.get("/:id/source-maps", async (c) => {
+  const projectId = c.req.param("id");
+  if (!isNumericProjectId(projectId)) return c.text("Not Found", 404);
+  return c.json(await listSourceMapUploads(c.env.DB, c.env.SOURCE_MAPS, projectId));
+});
+
+// Deletes one upload from that list: `releaseId` is empty for maps stored without a release.
+projectsRoutes.delete("/:id/source-maps", async (c) => {
+  const projectId = c.req.param("id");
+  const releaseId = c.req.query("releaseId");
+  const uploadedAt = c.req.query("uploadedAt");
+  if (!isNumericProjectId(projectId)) return c.text("Not Found", 404);
+  if (releaseId === undefined || !uploadedAt) return c.text("Bad Request", 400);
+  const deleted = await deleteSourceMapUpload(c.env.DB, c.env.SOURCE_MAPS, {
+    projectId,
+    releaseId: releaseId || null,
+    uploadedAt,
+    actorSub: c.get("identity").sub,
+  });
+  if (deleted === 0) return c.text("Not Found", 404);
+  return c.json({ deleted });
 });
 
 interface SourceMapDeleteRow {
