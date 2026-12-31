@@ -23,7 +23,8 @@ export async function storeSourceMaps(
   const releaseId = target.release?.id ?? null;
   // No release has an empty name, so the keys of maps without a release are their own.
   const prefix = `${target.projectId}/${target.release?.version ?? ""}`;
-  const rows: { id: string; name: string; key: string; debugId: string | null }[] = [];
+  const rows: { id: string; name: string; key: string; debugId: string | null; size: number }[] =
+    [];
   for (let i = 0; i < maps.length; i += PARALLEL_WRITES) {
     rows.push(
       ...await Promise.all(
@@ -32,8 +33,9 @@ export async function storeSourceMaps(
           const key = `${prefix}/${
             debugId ?? await hexDigest("SHA-256", new TextEncoder().encode(map.name))
           }`;
-          await env.SOURCE_MAPS.put(key, map.read());
-          return { id: crypto.randomUUID(), name: map.name, key, debugId };
+          const data = map.read();
+          await env.SOURCE_MAPS.put(key, data);
+          return { id: crypto.randomUUID(), name: map.name, key, debugId, size: data.byteLength };
         }),
       ),
     );
@@ -51,9 +53,10 @@ export async function storeSourceMaps(
     env.DB
       .prepare(
         `INSERT INTO source_maps (id, project_id, release_id, minified_path_pattern, r2_object_key,
-                                  debug_id)
+                                  debug_id, size_bytes)
          SELECT json_extract(value, '$.id'), ?1, ?2, json_extract(value, '$.name'),
-                json_extract(value, '$.key'), json_extract(value, '$.debugId')
+                json_extract(value, '$.key'), json_extract(value, '$.debugId'),
+                json_extract(value, '$.size')
          FROM json_each(?3)`,
       )
       .bind(target.projectId, releaseId, json),

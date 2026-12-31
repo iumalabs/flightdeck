@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Session } from "../lib/use-session.ts";
-import { formatAbsolute } from "../lib/format.ts";
+import { formatAbsolute, formatBytes, plural } from "../lib/format.ts";
 import { useAction } from "../lib/use-action.ts";
 import type { Notice } from "../lib/use-action.ts";
 import { useApi } from "../lib/use-api.ts";
@@ -23,6 +23,7 @@ import { Members } from "./Members.tsx";
 import { TelegramSettings } from "./TelegramSettings.tsx";
 import { Link } from "../lib/navigation.tsx";
 import { pathFor } from "./paths.ts";
+import { ReleaseName } from "./ReleaseName.tsx";
 
 interface Project {
   id: string;
@@ -128,6 +129,8 @@ function ProjectSection(
 }
 
 function Integrations({ project }: { project: Project | null }) {
+  // Counts uploads made here, so the list of stored maps loads again after each one.
+  const [uploads, setUploads] = useState(0);
   if (!project) {
     return (
       <Empty
@@ -144,7 +147,8 @@ function Integrations({ project }: { project: Project | null }) {
       <TelegramSettings project={project} />
       <GitHub projectId={project.id} />
       <ApiToken projectId={project.id} />
-      <SourceMaps projectId={project.id} />
+      <SourceMaps projectId={project.id} onChange={() => setUploads((n) => n + 1)} />
+      <StoredSourceMaps key={uploads} projectId={project.id} />
       <LogExport projectId={project.id} />
     </div>
   );
@@ -254,7 +258,7 @@ function CreateProject({ onCreated }: { onCreated: (project: Project) => void })
   );
 }
 
-function SourceMaps({ projectId }: { projectId: string }) {
+function SourceMaps({ projectId, onChange }: { projectId: string; onChange: () => void }) {
   const { busy, notice, run } = useAction();
   const [release, setRelease] = useState("");
   const [minifiedPath, setMinifiedPath] = useState("");
@@ -277,6 +281,7 @@ function SourceMaps({ projectId }: { projectId: string }) {
     });
     if (!res) return;
     setUploadId((await res.json() as { id: string }).id);
+    onChange();
     setRelease("");
     setMinifiedPath("");
     if (fileRef.current) fileRef.current.value = "";
@@ -287,7 +292,9 @@ function SourceMaps({ projectId }: { projectId: string }) {
       success: "Source map deleted.",
       failure: "Couldn't delete the source map. Try again.",
     });
-    if (removed) setUploadId(null);
+    if (!removed) return;
+    setUploadId(null);
+    onChange();
   };
 
   return (
@@ -327,6 +334,93 @@ function SourceMaps({ projectId }: { projectId: string }) {
           <ActionNotice notice={notice} />
         </div>
       </form>
+    </Section>
+  );
+}
+
+interface SourceMapUpload {
+  releaseId: string | null;
+  release: string | null;
+  uploadedAt: string;
+  files: number;
+  bytes: number | null;
+}
+
+// issue #240 — maps stay until their release or project is deleted, and maps stored by debug id
+// have no release, so this is where old uploads are seen and deleted.
+function StoredSourceMaps({ projectId }: { projectId: string }) {
+  const { busy, notice, run } = useAction();
+  const path = `/projects/${projectId}/source-maps`;
+  const uploads = useApi<SourceMapUpload[]>(path);
+  const list = uploads.data ?? [];
+  const total = list.reduce((sum, upload) => sum + (upload.bytes ?? 0), 0);
+  const files = list.reduce((sum, upload) => sum + upload.files, 0);
+
+  const remove = async (upload: SourceMapUpload) => {
+    const query = new URLSearchParams({
+      releaseId: upload.releaseId ?? "",
+      uploadedAt: upload.uploadedAt,
+    });
+    const removed = await run({ method: "DELETE", path: `${path}?${query}` }, {
+      success: `Deleted ${plural(upload.files, "source map")}.`,
+      failure: "Couldn't delete the source maps. Try again.",
+    });
+    if (removed) uploads.reload();
+  };
+
+  return (
+    <Section title="Stored source maps">
+      <div className="fd-card fd-card-pad fd-form">
+        <div className="fd-muted">
+          Maps are only read when an error arrives. Delete the uploads of builds that nobody runs
+          any more.
+        </div>
+        {uploads.loading && <Loading rows={2} />}
+        {uploads.error && (
+          <div className="fd-actions">
+            <span>Couldn't load the stored source maps.</span>
+            <Button onClick={uploads.reload}>Try again</Button>
+          </div>
+        )}
+        {uploads.data?.length === 0 && <div className="fd-muted">No source maps stored.</div>}
+        {list.length > 0 && (
+          <>
+            <div>
+              {plural(files, "source map")}, {formatBytes(total)}
+              {list.some((upload) => upload.bytes === null) && " so far"}
+            </div>
+            <ul className="fd-list" aria-label="Source map uploads">
+              {list.map((upload) => (
+                <li key={`${upload.releaseId}|${upload.uploadedAt}`} className="fd-row fd-token">
+                  <span>
+                    {upload.release
+                      ? (
+                        <>
+                          Release <ReleaseName version={upload.release} />
+                        </>
+                      )
+                      : "No release"}
+                    {" · "}
+                    {plural(upload.files, "file")}
+                    {upload.bytes !== null && `, ${formatBytes(upload.bytes)}`}
+                    <span className="fd-muted">
+                      {` · uploaded ${formatAbsolute(upload.uploadedAt)}`}
+                    </span>
+                  </span>
+                  <ConfirmButton
+                    label="Delete"
+                    confirmLabel="Confirm delete"
+                    disabled={busy}
+                    onConfirm={() =>
+                      remove(upload)}
+                  />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        <ActionNotice notice={notice} />
+      </div>
     </Section>
   );
 }
