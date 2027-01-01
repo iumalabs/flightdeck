@@ -20,7 +20,7 @@
     "@vitejs/plugin-react": "npm:@vitejs/plugin-react@^6.3.1",
     "cf": "npm:cf@^1.4.0",
     "cf/config": "npm:cf@^1.4.0/config",
-    "@sentry/cli": "npm:@sentry/cli@^3.8.4",
+    "@sentry/cli": "npm:@sentry/cli@^4.9.0",
     "@playwright/test": "npm:@playwright/test@^1.66.1",
     "@cloudflare/workers-types": "npm:@cloudflare/workers-types@^5.20261217.1",
     "@types/react": "npm:@types/react@^19.3.4",
