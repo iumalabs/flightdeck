@@ -5,7 +5,7 @@
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "jsr:@std/yaml@*": "1.1.2",
     "npm:@cloudflare/vite-plugin@^2.2.3": "2.2.3_vite@8.4.6",
-    "npm:@cloudflare/workers-types@^5.20261217.1": "5.20261217.1",
+    "npm:@cloudflare/workers-types@^5.20261223.1": "5.20261229.1",
     "npm:@fontsource/ibm-plex-mono@^5.3.2": "5.3.2",
     "npm:@fontsource/ibm-plex-sans@^5.3.1": "5.3.1",
     "npm:@fontsource/space-grotesk@^5.3.1": "5.3.1",
@@ -14,18 +14,17 @@
     "npm:@sentry/cli@^3.8.4": "3.8.4",
     "npm:@types/react-dom@^19.3.0": "19.3.0_@types+react@19.3.4",
     "npm:@types/react@^19.3.4": "19.3.4",
-    "npm:@vitejs/plugin-react@^6.3.1": "6.4.0_vite@8.4.6",
+    "npm:@vitejs/plugin-react@^6.4.0": "6.4.0_vite@8.4.6",
     "npm:aws4fetch@^1.0.20": "1.0.20",
     "npm:cf@*": "1.4.0",
     "npm:cf@^1.4.0": "1.4.0",
-    "npm:fflate@~0.8.2": "0.8.4",
-    "npm:hono@^5.0.3": "5.0.5",
+    "npm:fflate@~0.8.4": "0.8.4",
+    "npm:hono@^5.0.5": "5.0.7",
     "npm:jose@^6.3.1": "6.3.1",
     "npm:playwright@*": "1.66.1",
     "npm:react-dom@^19.3.1": "19.3.1_react@19.3.1",
     "npm:react@^19.3.1": "19.3.1",
-    "npm:vite@*": "8.4.6",
-    "npm:vite@^8.4.4": "8.4.6"
+    "npm:vite@^8.4.6": "8.4.6"
   },
   "jsr": {
     "@std/assert@1.0.19": {
@@ -107,6 +106,9 @@
     },
     "@cloudflare/workers-types@5.20261217.1": {
       "integrity": "sha512-0Mav2trcrOoKasQhMZ23WjvmwMMRGfM2obbKsn24dWEq6i/75pZHy/4qNLkqrPQZjNG1N02o3zZokwbw74Zdqg=="
+    },
+    "@cloudflare/workers-types@5.20261229.1": {
+      "integrity": "sha512-cr1P8So1O2AZSr9nE2irIZgtwXjvlip3Y4KSg9uy44qbKgmWRjNrtkZb5t1Z3jzIrSmiJIhUfbSgd3k+fgQuHA=="
     },
     "@cspotcode/source-map-support@0.8.1": {
       "integrity": "sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw==",
@@ -568,8 +570,8 @@
       "os": ["darwin"],
       "scripts": true
     },
-    "hono@5.0.5": {
-      "integrity": "sha512-mvf36xYOsOlniL5LK7y1wyFKoF3YjoMDn82/IXNgTsYy9XXkpgr3/sfasrgo+ezNMwFjdS9uTOIjiHvtSztumw=="
+    "hono@5.0.7": {
+      "integrity": "sha512-YZ0M/t5liB3gN9ik2qzVucEixBVRT/Yv3RL4WrQH+LHD1Bkxk3GKaHJ+eAj+4LtLq+2rA1Ce2tsaO2pNW3e5nQ=="
     },
     "isexe@2.0.0": {
       "integrity": "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw=="
@@ -657,7 +659,7 @@
     "miniflare@5.20261217.1": {
       "integrity": "sha512-xNIKST4w1j9IE/NVn+WCTErvaoPL7MhU+SWT/yEg04roRe7DhbwrS7dktBoX7RAMH5Sl4kdO/uX1edZnnQNAQQ==",
       "dependencies": [
-        "@cloudflare/workers-types",
+        "@cloudflare/workers-types@5.20261217.1",
         "@cspotcode/source-map-support",
         "@types/ws",
         "sharp",
@@ -882,7 +884,7 @@
     "dependencies": [
       "jsr:@std/assert@^1.0.19",
       "npm:@cloudflare/vite-plugin@^2.2.3",
-      "npm:@cloudflare/workers-types@^5.20261217.1",
+      "npm:@cloudflare/workers-types@^5.20261223.1",
       "npm:@fontsource/ibm-plex-mono@^5.3.2",
       "npm:@fontsource/ibm-plex-sans@^5.3.1",
       "npm:@fontsource/space-grotesk@^5.3.1",
@@ -891,15 +893,15 @@
       "npm:@sentry/cli@^3.8.4",
       "npm:@types/react-dom@^19.3.0",
       "npm:@types/react@^19.3.4",
-      "npm:@vitejs/plugin-react@^6.3.1",
+      "npm:@vitejs/plugin-react@^6.4.0",
       "npm:aws4fetch@^1.0.20",
       "npm:cf@^1.4.0",
-      "npm:fflate@~0.8.2",
-      "npm:hono@^5.0.3",
+      "npm:fflate@~0.8.4",
+      "npm:hono@^5.0.5",
       "npm:jose@^6.3.1",
       "npm:react-dom@^19.3.1",
       "npm:react@^19.3.1",
-      "npm:vite@^8.4.4"
+      "npm:vite@^8.4.6"
     ]
   }
 }
